@@ -101,24 +101,14 @@ function renderRoute() {
   }
 
   if (state.errorConexion) {
-    main.innerHTML = `
-      <div class="max-w-2xl mx-auto pt-8">
-        <div class="card card-pad border-l-4 border-l-red-500">
-          <h2 class="section-title mb-2">Sin conexión con la base de datos</h2>
-          <p class="text-sm text-ink-600 mb-4">${escapeHTML(state.errorConexion)}</p>
-          ${MODO_MOCK ? `
-            <div class="card card-pad bg-gray-50 text-xs font-mono overflow-x-auto">
-              <p class="mb-2 font-sans font-semibold text-ink-700">¿El backend local está corriendo?</p>
-              <code class="whitespace-pre">node tools/mock-backend.js</code>
-            </div>`
-          : `
-            <div class="card card-pad bg-gray-50 text-xs font-mono overflow-x-auto">
-              <p class="mb-2 font-sans font-semibold text-ink-700">Aplica esto en el SQL Editor de Supabase:</p>
-              <code class="whitespace-pre">ALTER ROLE authenticator
-  SET pgrst.db_schemas = 'public,cobranza';</code>
-            </div>`}
-        </div>
-      </div>`;
+    main.innerHTML = pantallaErrorConexion(state.errorConexion);
+    // Botón de reintento: vuelve a pedir los datos sin recargar la página.
+    main.querySelector('#btn-reintentar')?.addEventListener('click', async () => {
+      state.errorConexion = null;
+      state.ready = false;
+      renderRoute();
+      await recargarDatos();
+    });
     return;
   }
 
@@ -186,6 +176,138 @@ function cerrarMenuMovil({ devolverFoco = false } = {}) {
   btn?.setAttribute('aria-expanded', 'false');
   backdrop?.classList.remove('is-visible');
   if (devolverFoco && btn) btn.focus();
+}
+
+// ============ PANTALLA DE ERROR DE CONEXIÓN ============ //
+
+/**
+ * Detecta qué falta exactamente y muestra los pasos en el orden correcto.
+ *
+ * Los dos problemas posibles, en orden:
+ *  1. Las tablas no existen (no se aplicó la migración).
+ *  2. Las tablas existen pero el schema no está expuesto en la API.
+ */
+function diagnosticoConexion(error = '') {
+  const msg = String(error);
+  if (/PGRST205|Could not find the table/i.test(msg)) {
+    return { paso: 'tablas', titulo: 'Falta crear las tablas' };
+  }
+  if (/PGRST106|Invalid schema/i.test(msg)) {
+    return { paso: 'schema', titulo: 'Falta exponer el schema en la API' };
+  }
+  if (/PGRST125|Invalid path/i.test(msg)) {
+    return { paso: 'schema', titulo: 'Falta exponer el schema en la API' };
+  }
+  if (/42501|permission|Unauthorized/i.test(msg)) {
+    return { paso: 'permisos', titulo: 'Permisos insuficientes' };
+  }
+  if (/fetch|Failed to fetch|NetworkError/i.test(msg)) {
+    return { paso: 'red', titulo: 'No se pudo conectar con el servidor' };
+  }
+  return { paso: 'desconocido', titulo: 'No se pudo leer la base de datos' };
+}
+
+/** Pantalla de error con los pasos exactos a seguir. */
+function pantallaErrorConexion(error = '') {
+  const d = diagnosticoConexion(error);
+
+  const bloque = (titulo, cuerpo, esCodigo = false) => `
+    <div class="mt-4">
+      <p class="font-semibold text-ink-700 text-sm">${escapeHTML(titulo)}</p>
+      <div class="mt-2 p-3 rounded-lg bg-gray-50 border border-zinc-200 ${esCodigo ? 'text-[11px] font-mono overflow-x-auto' : 'text-xs text-ink-600'}">
+        ${cuerpo}
+      </div>
+    </div>`;
+
+  let pasos = '';
+
+  if (MODO_MOCK) {
+    pasos = bloque(
+      '¿El backend local está corriendo?',
+      '<code class="whitespace-pre">node tools/mock-backend.js</code>'
+    );
+  } else if (d.paso === 'tablas') {
+    pasos = `
+      ${bloque(
+        'Paso 1 — Crear las tablas',
+        `<p>Pega el contenido del archivo <code class="font-mono">supabase/cobranza-schema.sql</code>
+         en el SQL Editor de Supabase y ejecútalo. Crea 5 tablas, índices, RLS y las policies.</p>
+         <p class="mt-2 text-ink-500">Proyecto: <code class="font-mono">wwpzmykgwathjwkcnrio</code></p>`
+      )}
+      ${bloque(
+        'Paso 2 — Exponer el schema en la API',
+        '<code class="whitespace-pre">ALTER ROLE authenticator\n  SET pgrst.db_schemas = \'public,cobranza\';</code>',
+        true
+      )}`;
+  } else if (d.paso === 'schema') {
+    pasos = `
+      ${bloque(
+        'Paso 1 — Exponer el schema en la API',
+        '<code class="whitespace-pre">ALTER ROLE authenticator\n  SET pgrst.db_schemas = \'public,cobranza\';</code>',
+        true
+      )}
+      ${bloque(
+        'Paso 2 — Verificar que las tablas existen',
+        `<p>Si el error sigue, es que la migración no se aplicó. Pega
+         <code class="font-mono">supabase/cobranza-schema.sql</code> en el SQL Editor y ejecútalo.</p>`
+      )}`;
+  } else if (d.paso === 'permisos') {
+    pasos = bloque(
+      'Revisa las policies (RLS)',
+      `<p>Las tablas existen pero el acceso fue denegado. Ejecuta en el SQL Editor:</p>
+       <code class="whitespace-pre mt-2">drop policy if exists "pagos_admin_all" on cobranza.pagos;
+create policy "pagos_admin_all" on cobranza.pagos
+  for all to anon
+  using (true) with check (true);</code>`
+    );
+  } else if (d.paso === 'red') {
+    pasos = bloque(
+      'Revisa tu conexión',
+      '<p>No se pudo alcanzar el servidor de Supabase. Revisa tu conexión a internet y recarga.</p>'
+    );
+  } else {
+    pasos = bloque(
+      'Revisa la consola del navegador',
+      `<p>Abre la consola (F12) para ver el detalle técnico del error.</p>`
+    );
+  }
+
+  return `
+    <div class="max-w-2xl mx-auto pt-8">
+      <div class="card card-pad border-l-4 border-l-red-500">
+        <h2 class="section-title mb-2">Sin conexión con la base de datos</h2>
+        <p class="text-sm text-ink-600 mb-1">${escapeHTML(d.titulo)}</p>
+        <p class="text-xs font-mono text-ink-400 bg-gray-50 px-2 py-1 rounded inline-block">${escapeHTML(String(error).slice(0, 160))}</p>
+
+        ${pasos}
+
+        <div class="flex items-center gap-2 mt-5 pt-4 border-t border-zinc-200">
+          <button type="button" class="btn btn-primary" id="btn-reintentar">Reintentar</button>
+          <a class="btn btn-secondary" href="https://github.com/InstitutoAzteca/IAFE/blob/main/INICIO-RAPIDO.md" target="_blank" rel="noopener">Ver guía completa</a>
+        </div>
+      </div>
+    </div>`;
+}
+
+/** Vuelve a pedir los datos al backend (para el botón "Reintentar"). */
+async function recargarDatos() {
+  try {
+    const [cfg, nivs, ests, pgs, nts] = await Promise.all([
+      leerConfig(), niveles.all(), estudiantes.all(), pagos.all(), notas.all(),
+    ]);
+    state.config = cfg || {};
+    state.niveles = nivs;
+    state.estudiantes = ests;
+    state.pagos = pgs;
+    state.notas = nts;
+    state.errorConexion = null;
+    state.ready = true;
+    renderRoute();
+  } catch (e) {
+    state.errorConexion = e.message;
+    state.ready = true;
+    renderRoute();
+  }
 }
 
 // ============ TOAST ============ //
