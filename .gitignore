@@ -25,3 +25,7 @@ tools/.mock-data.json
 
 # Capturas de pantalla generadas
 screenshots/
+
+# Archivos temporales de la CLI de Supabase
+supabase/.temp/
+.branches/

@@ -13,6 +13,7 @@
     "test:flujo": "node tools/test-flujo.js",
     "test:logica": "node tools/test-logica.js",
     "test:tooltip": "node tools/test-tooltip.js",
+    "test:produccion": "node tools/test-produccion.js",
     "test:checks": "node tools/parse-check.js js/app.js js/views/dashboard.js js/views/estudiantes.js js/views/pagos.js js/views/estadisticas.js js/views/niveles.js js/views/configuracion.js js/services/db.js js/services/estado.js js/services/pendientes.js js/services/mensajes.js js/services/export.js js/utils/fechas.js js/config.js && node tools/check-imports.js . && node tools/check-imports-dead.js && node tools/check-schema.js",
     "test": "npm run test:checks && npm run test:api && npm run test:logica && npm run test:ui && npm run test:flujo && npm run test:tooltip",
     "screenshots": "node tools/screenshots.js"
