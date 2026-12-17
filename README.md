@@ -5,6 +5,24 @@
 >
 > Construido en **Vanilla JS + Tailwind CSS + Supabase (PostgreSQL)**, sin build step.
 
+🔗 **Demo en producción**: [institutoazteca.github.io/IAFE](https://institutoazteca.github.io/IAFE/)
+
+---
+
+## ⚠️ Antes de usar la demo
+
+La app en producción **no muestra datos** hasta que se aplique la migración
+SQL (ver [Configuración de Supabase](#-configuración-de-supabase)). Mientras
+tanto muestra un mensaje con el SQL exacto que hay que ejecutar.
+
+Lo que falta es **un solo paso manual de 2 minutos**:
+
+```sql
+-- 1) Pegar el contenido de supabase/cobranza-schema.sql en el SQL Editor
+-- 2) Ejecutar:
+ALTER ROLE authenticator SET pgrst.db_schemas = 'public,iafe,cobranza';
+```
+
 ---
 
 ## ✨ Características
@@ -347,13 +365,35 @@ Desde **Pagos** puedes exportar a CSV y PDF (se exporta el conjunto filtrado).
 
 ## 🌍 Deploy en GitHub Pages
 
-1. Crea un repo nuevo y sube el contenido.
-2. En **Settings → Pages**, elige *GitHub Actions* como fuente.
-3. Añade `.github/workflows/deploy.yml` (patrón `actions/upload-pages-artifact`).
-4. Haz push a `master`.
+El repositorio **https://github.com/InstitutoAzteca/IAFE** publica desde la
+rama `gh-pages` (método *legacy*, que no requiere la API de Pages):
 
-> Alternativa: coloca la carpeta dentro de `alebrijesteotihuacan.com` como
-> subcarpeta para compartir el dominio.
+```bash
+# Actualizar la rama de publicación
+git checkout gh-pages
+git rm -r --cached .github      # el workflow no debe ir en la rama publicada
+git add -A && git commit -m "build: actualizar publicación"
+git push origin gh-pages
+git checkout main
+```
+
+URL pública: **https://institutoazteca.github.io/IAFE/**
+
+> Se usa la rama `gh-pages` porque la API de Pages del repositorio estaba
+> deshabilitada y `actions/configure-pages` no puede habilitarla sin
+> permisos de administrador.
+
+### Verificar el sitio desplegado
+
+```bash
+node tools/test-produccion.js
+```
+
+Comprueba que el sitio responde, que las 6 vistas renderizan, que los assets
+se sirven y que no hay errores de JavaScript.
+
+> ⚠️ Esta prueba **falla** hasta que se aplique la migración SQL, porque la
+> app no puede leer las tablas del schema `cobranza`.
 
 ---
 
