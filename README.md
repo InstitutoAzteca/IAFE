@@ -9,19 +9,23 @@
 
 ---
 
-## ⚠️ Antes de usar la demo
+## ⚠️ Estado de la base de datos
 
-La app en producción **no muestra datos** hasta que se aplique la migración
-SQL (ver [Configuración de Supabase](#-configuración-de-supabase)). Mientras
-tanto muestra un mensaje con el SQL exacto que hay que ejecutar.
+| Componente | Estado |
+|---|---|
+| Proyecto Supabase `vqnmpuwfkegwpferheid` | ✅ Migración aplicada |
+| Tablas `public.cobranza_*` (5) | ✅ Creadas con índices, RLS y policies |
+| Permisos `GRANT` al rol `anon` | ✅ Aplicados |
+| Datos de ejemplo (3 niveles, 24 estudiantes, 176 pagos) | ✅ Cargados |
+| Tabla `iafe_usuarios` (origen del importador) | ⚠️ No existe en este proyecto |
 
-Lo que falta es **un solo paso manual de 2 minutos**:
+Las tablas viven en el **schema `public`** (no en uno propio) porque en Supabase
+gestionado `ALTER ROLE ... SET pgrst.db_schemas` no recarga el cache de
+PostgREST sin reiniciar el servicio. Con `public` funciona al instante.
 
-```sql
--- 1) Pegar el contenido de supabase/cobranza-schema.sql en el SQL Editor
--- 2) Ejecutar:
-ALTER ROLE authenticator SET pgrst.db_schemas = 'public,iafe,cobranza';
-```
+> El importador de estudiantes de IAFE busca `public.iafe_usuarios`. Si en este
+> proyecto los estudiantes viven en otra tabla, ajusta la constante
+> `TABLA_IAFE` en `js/services/db.js`.
 
 ---
 
@@ -104,14 +108,17 @@ y contra la API:
 
 | Suite | Qué verifica | Total |
 |---|---|---|
-| `test:checks` | Sintaxis de los 15 módulos + resolución de imports + coherencia SQL↔app | 15 + imports + SQL |
-| `test:api` | CRUD de las 5 tablas, constraint único, cascadas, filtros, KPIs | 33 |
+| `test:checks` | Sintaxis de los 14 módulos + imports + imports muertos + coherencia SQL↔app | 14 + checks |
+| `test:api` | CRUD de las 5 tablas, constraints, cascadas, filtros, KPIs | 34 |
 | `test:logica` | Fechas, días de mora, estados, pendientes virtuales, clasificación | 31 |
-| `test:ui` | Login, las 6 vistas, modales, drawer, responsive, sin errores JS | 29 |
+| `test:ui` | Las 6 vistas, modales, drawer, responsive, sin errores JS | 29 |
 | `test:flujo` | Crear → pagar → editar → eliminar (con escritura real) | 13 |
 | `test:tooltip` | Los 4 tipos de tooltip de gráficas | 10 |
+| `test:real` | La app contra la BD real de Supabase (lectura y escritura) | 14 |
+| `test:error` | La pantalla de error de conexión y su diagnóstico | 8 |
+| `test:produccion` | El sitio desplegado en GitHub Pages | 11 |
 
-> **Total: 116 pruebas.**
+> **Total: 165 pruebas** (117 locales + 48 contra infra real).
 
 ```bash
 npm run mock        # en una terminal
@@ -134,33 +141,25 @@ npm run screenshots   # → screenshots/
 
 ### 1. Aplicar la migración
 
-En el **SQL Editor** de tu proyecto Supabase, pega y ejecuta el contenido de:
+En el **SQL Editor** del proyecto `vqnmpuwfkegwpferheid`, pega y ejecuta:
 
 ```
 supabase/cobranza-schema.sql
 ```
 
-Crea el schema `cobranza` con 5 tablas (`niveles`, `estudiantes`, `pagos`,
-`notas`, `config`), índices, la vista `v_estado_mensual`, RLS y las policies.
+Crea 5 tablas (`cobranza_niveles`, `cobranza_estudiantes`, `cobranza_pagos`,
+`cobranza_notas`, `cobranza_config`) en el schema `public`, con índices,
+triggers de `updated_at`, RLS, las policies y los `GRANT` al rol `anon`.
 
-### 2. Exponer el schema en la API
+> **¿Por qué `public` y no un schema propio?** En Supabase gestionado,
+> `ALTER ROLE ... SET pgrst.db_schemas` no recarga el cache de PostgREST sin
+> reiniciar el servicio. Como `public` ya está expuesto, las tablas funcionan
+> de inmediato.
 
-Por defecto PostgREST solo expone `public`. Para que la app vea `cobranza`,
-ejecuta **una** vez:
+> **¿Por qué el prefijo `cobranza_`?** Para que las tablas sean
+> autoexplicativas en el panel y no choquen con otras tablas del proyecto.
 
-```sql
-ALTER ROLE authenticator SET pgrst.db_schemas = 'public,cobranza';
-```
-
-Es reversible con:
-
-```sql
-ALTER ROLE authenticator RESET pgrst.db_schemas;
-```
-
-> No afecta al sitio web `alebrijesteotihuacan.com`, que solo usa `public`.
-
-### 3. Sin login
+### 2. Sin login
 
 La app es de **un solo usuario** y no tiene autenticación: se abre directo al
 dashboard. No hay nada que crear en Supabase Auth.
@@ -172,6 +171,20 @@ dashboard. No hay nada que crear en Supabase Auth.
 >
 > Si algún día quieres añadir login, cambia `to anon` por `to authenticated`
 > en las 5 policies y activa Supabase Auth en `index.html`.
+
+### 3. Cambiar de proyecto
+
+Todo está centralizado en `js/config.js`:
+
+```js
+export const PROYECTO = Object.freeze({
+  url: 'https://vqnmpuwfkegwpferheid.supabase.co',
+  anonKey: '...',
+});
+```
+
+Cambia esos dos valores y los nombres de tabla en `TABLAS` (si el nuevo
+proyecto usa otro esquema).
 
 ---
 
@@ -199,7 +212,7 @@ await import('./tools/seed.js').then(m => m.resetAll());
 **Configuración → Importar estudiantes desde IAFE.**
 
 Lee `iafe.usuarios` (donde `tipo = 'estudiante'`), infiere el nivel académico y
-crea los registros en `cobranza.estudiantes` con `iafe_usuario_id` para no
+crea los registros en `public.cobranza_estudiantes` con `iafe_usuario_id` para no
 duplicar en futuras importaciones.
 
 > Este importador requiere que el schema `iafe` también esté expuesto:
@@ -254,12 +267,12 @@ duplicar en futuras importaciones.
 
 ## 🗄️ Modelo de datos
 
-### `cobranza.niveles`
+### `public.cobranza_niveles`
 ```js
 { nombre, monto, dia_pago, activo, color }
 ```
 
-### `cobranza.estudiantes`
+### `public.cobranza_estudiantes`
 ```js
 {
   nombre, telefono, email, matricula,
@@ -272,7 +285,7 @@ duplicar en futuras importaciones.
 }
 ```
 
-### `cobranza.pagos`
+### `public.cobranza_pagos`
 ```js
 {
   estudiante_id, anio, mes, monto,
@@ -283,12 +296,12 @@ duplicar en futuras importaciones.
 > Constraint `unique (estudiante_id, anio, mes)`: no se puede duplicar el pago
 > de un estudiante en el mismo mes.
 
-### `cobranza.notas`
+### `public.cobranza_notas`
 ```js
 { estudiante_id, texto }
 ```
 
-### `cobranza.config`
+### `public.cobranza_config`
 ```js
 { clave, valor }   // claves: 'banco', 'mora'
 ```

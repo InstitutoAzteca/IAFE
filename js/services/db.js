@@ -1,24 +1,24 @@
 // js/services/db.js
-// Cliente Supabase + acceso a las tablas del schema `cobranza`.
+// Cliente Supabase + acceso a las tablas de cobranza.
 //
 // Todas las consultas pasan por aquí para centralizar:
-//   - el nombre del schema
+//   - los nombres de las tablas (ver TABLAS en config.js)
 //   - la carga de la config global (datos bancarios, umbrales de mora)
 //   - el manejo de errores
 
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, SCHEMA, MODO_MOCK, MOCK_URL } from '../config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, TABLAS, MODO_MOCK, MOCK_URL } from '../config.js';
 
 /**
  * Cliente Supabase.
  *
  * La app es de UN SOLO USUARIO y no tiene login, así que el cliente se crea
- * con la anon key y sin persistencia de sesión. Las policies RLS del schema
- * `cobranza` están aplicadas al rol `anon` (ver `supabase/cobranza-schema.sql`).
+ * con la anon key y sin persistencia de sesión. Las policies RLS están
+ * aplicadas al rol `anon` (ver `supabase/cobranza-schema.sql`).
  *
  * En modo mock (`?mock=1`) apunta al backend local de `tools/mock-backend.js`,
  * que expone la misma API REST. Esto permite desarrollar y probar la app
- * sin aplicar la migración SQL todavía.
+ * sin tocar la base de datos real.
  */
 export const supabase = createClient(
   MODO_MOCK ? MOCK_URL : SUPABASE_URL,
@@ -27,16 +27,17 @@ export const supabase = createClient(
 );
 
 /**
- * Referencia a una tabla del schema `cobranza`.
+ * Referencia a una tabla de cobranza.
  *
- * El backend local expone las tablas directamente en `/rest/v1/<tabla>`
- * (sin prefijo de schema), así que en modo mock se omite `.schema()`.
+ * Las tablas viven en el schema `public` (el que PostgREST expone por
+ * defecto) con prefijo `cobranza_`.
+ *
+ * @param {string} nombre  clave de TABLAS ('niveles', 'estudiantes', ...)
  */
 export function tabla(nombre) {
-  const t = MODO_MOCK
-    ? supabase.from(nombre)
-    : supabase.schema(SCHEMA).from(nombre);
-  return t;
+  const real = TABLAS[nombre];
+  if (!real) throw new Error(`Tabla desconocida: "${nombre}"`);
+  return supabase.from(real);
 }
 
 // ============ ERRORES ============ //
@@ -45,8 +46,8 @@ export function tabla(nombre) {
 export function mensajeError(err) {
   if (!err) return 'Error desconocido';
   if (err.code === 'PGRST205') {
-    return `El schema "${SCHEMA}" no está expuesto en la API de Supabase. ` +
-           `Ejecuta en el SQL Editor: ALTER ROLE authenticator SET pgrst.db_schemas = 'public,${SCHEMA}';`;
+    return 'Las tablas de cobranza no están expuestas en la API de Supabase. ' +
+           'Ejecuta en el SQL Editor: GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon;';
   }
   if (err.code === '42501') return 'Sin permisos: tu sesión no tiene autorización.';
   if (err.code === '23505') return 'Ese registro ya existe (duplicado).';
@@ -302,9 +303,26 @@ export const notas = {
  *
  * @returns {Promise<Array<{id,nombre,email,telefono,nivel,nivel_raw}>>}
  */
+/**
+ * Tabla de origen para el importador de estudiantes de IAFE.
+ *
+ * En el proyecto anterior estaba en el schema `iafe` (`iafe.usuarios`).
+ * En este proyecto la tabla no existe todavía, así que el importador
+ * primero la busca en el schema `public` y, si no está, avisa con el SQL
+ * exacto para crearla.
+ */
+export const TABLA_IAFE = 'iafe_usuarios';
+
+/**
+ * Lee los estudiantes de IAFE para importarlos a la cobranza.
+ *
+ * Busca la tabla de estudiantes en el schema `public` (`iafe_usuarios`).
+ * Si no existe, devuelve un error explicativo con el SQL para crearla.
+ *
+ * @returns {Promise<Array<{id,nombre,email,telefono,nivel,nivel_raw}>>}
+ */
 export async function leerEstudiantesIAFE() {
-  // El schema `iafe` sólo existe en el proyecto real de Supabase.
-  // En modo mock no hay fuente externa: se avisa con claridad.
+  // El importador sólo funciona contra el proyecto real de Supabase.
   if (MODO_MOCK) {
     throw new Error(
       'El importador desde IAFE sólo funciona contra el proyecto real de Supabase. ' +
@@ -313,17 +331,27 @@ export async function leerEstudiantesIAFE() {
   }
 
   const { data, error } = await supabase
-    .schema('iafe')
-    .from('usuarios')
+    .from(TABLA_IAFE)
     .select('id, nombre, apellidos, email, telefono, nivel_academico, nivelAcademico, activo, tipo')
     .eq('tipo', 'estudiante');
 
   if (error) {
-    console.error('[db:iafe.usuarios]', error);
+    console.error(`[db:${TABLA_IAFE}]`, error);
     if (error.code === 'PGRST205' || error.code === '42P01') {
       throw new Error(
-        'El schema "iafe" no está expuesto en la API de Supabase. ' +
-        'Ejecuta en el SQL Editor: ALTER ROLE authenticator SET pgrst.db_schemas = \'public,iafe,cobranza\';'
+        `La tabla "${TABLA_IAFE}" no existe en este proyecto. ` +
+        `Créala en el SQL Editor con:\n\n` +
+        `create table if not exists public.${TABLA_IAFE} (\n` +
+        `  id uuid primary key default gen_random_uuid(),\n` +
+        `  nombre text not null,\n` +
+        `  apellidos text,\n` +
+        `  email text,\n` +
+        `  telefono text,\n` +
+        `  nivel_academico text,\n` +
+        `  tipo text not null default 'estudiante',\n` +
+        `  activo boolean not null default true\n` +
+        `);\n` +
+        `grant select on public.${TABLA_IAFE} to anon;`
       );
     }
     throw new Error(mensajeError(error));

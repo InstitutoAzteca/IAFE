@@ -27,7 +27,7 @@ try {
   await page.evaluate(async (nombre) => {
     const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind3cHpteWtnd2F0aGp3a2NucmlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc5NTg2MDAsImV4cCI6MjEwMzUzNDYwMH0.FLEgfUFYpzmMLU6EzAZ2EDGx15Ay4lwkieCz5GyUNkM';
     const H = { apikey: KEY, Authorization: 'Bearer ' + KEY };
-    const r = await fetch('http://localhost:8081/rest/v1/estudiantes?nombre=eq.' + encodeURIComponent(nombre), {
+    const r = await fetch('http://localhost:8081/rest/v1/cobranza_estudiantes?nombre=eq.' + encodeURIComponent(nombre), {
       method: 'DELETE', headers: H, body: '{}',
     });
     return r.status;

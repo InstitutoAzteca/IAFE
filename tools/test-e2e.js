@@ -28,14 +28,27 @@ function check(nombre, condicion, detalle = '') {
   else { fail++; resultados.push(`  FAIL ${nombre}${detalle ? ` — ${detalle}` : ''}`); }
 }
 
+/**
+ * Nombres reales de las tablas en la base de datos.
+ * El test usa nombres cortos ('niveles', 'estudiantes', ...) y aquí se
+ * traducen a los nombres físicos (`cobranza_niveles`, ...).
+ */
+const T = {
+  niveles:     'cobranza_niveles',
+  estudiantes: 'cobranza_estudiantes',
+  pagos:       'cobranza_pagos',
+  notas:       'cobranza_notas',
+  config:      'cobranza_config',
+};
+
 async function get(tabla, query = '') {
-  const r = await fetch(`${BASE}/rest/v1/${tabla}${query}`, { headers: H });
+  const r = await fetch(`${BASE}/rest/v1/${T[tabla] || tabla}${query}`, { headers: H });
   const t = await r.text();
   return { status: r.status, data: t ? JSON.parse(t) : null };
 }
 
 async function post(tabla, body) {
-  const r = await fetch(`${BASE}/rest/v1/${tabla}`, {
+  const r = await fetch(`${BASE}/rest/v1/${T[tabla] || tabla}`, {
     method: 'POST', headers: H, body: JSON.stringify(body),
   });
   const t = await r.text();
@@ -43,7 +56,7 @@ async function post(tabla, body) {
 }
 
 async function patch(tabla, query, body) {
-  const r = await fetch(`${BASE}/rest/v1/${tabla}${query}`, {
+  const r = await fetch(`${BASE}/rest/v1/${T[tabla] || tabla}${query}`, {
     method: 'PATCH', headers: H, body: JSON.stringify(body),
   });
   const t = await r.text();
@@ -51,7 +64,7 @@ async function patch(tabla, query, body) {
 }
 
 async function del(tabla, query) {
-  const r = await fetch(`${BASE}/rest/v1/${tabla}${query}`, {
+  const r = await fetch(`${BASE}/rest/v1/${T[tabla] || tabla}${query}`, {
     method: 'DELETE', headers: H, body: JSON.stringify({}),
   });
   const t = await r.text();
@@ -171,10 +184,14 @@ async function del(tabla, query) {
   check('Filtrar notas por estudiante', notasE.data?.length === 1, `len=${notasE.data?.length}`);
 
   // ---- CONFIG ----
-  const cfg = await post('config', { clave: 'banco', valor: { banco: 'Banorte', clabe: '0725 8001 2420 3994 00' } });
-  check('Crear config', cfg.status === 201);
+  // Clave propia del test: 'banco' puede existir ya (la app usa upsert).
+  const cfg = await post('config', { clave: 'test_e2e', valor: { banco: 'Banorte', clabe: '0725 8001 2420 3994 00' } });
+  check('Crear config', cfg.status === 201, `status=${cfg.status}`);
 
-  const cfgGet = await get('config', '?clave=eq.banco&select=*');
+  const cfgDup = await post('config', { clave: 'test_e2e', valor: { banco: 'Otro' } });
+  check('Rechaza config duplicada (409)', cfgDup.status === 409, `status=${cfgDup.status}`);
+
+  const cfgGet = await get('config', '?clave=eq.test_e2e&select=*');
   check('Leer config', cfgGet.data?.[0]?.valor?.banco === 'Banorte', `valor=${JSON.stringify(cfgGet.data?.[0]?.valor)}`);
 
   // ---- CASCADA ----
@@ -225,7 +242,7 @@ async function del(tabla, query) {
   await del('estudiantes', `?nombre=eq.Becado`);
   await del('niveles', '?nombre=eq.Test%20Bachillerato');
   await del('niveles', '?nombre=eq.Test%20Licenciatura');
-  await del('config', '?clave=eq.banco');
+  await del('config', '?clave=eq.test_e2e');
 
   console.log(resultados.join('\n'));
   console.log(`\n=== ${ok} correctas, ${fail} fallidas ===\n`);

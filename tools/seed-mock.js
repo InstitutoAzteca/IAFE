@@ -14,7 +14,6 @@ const NIVELES = [
   { nombre: 'Bachillerato', monto: 950,  dia_pago: 15, color: '#1E3A5F', activo: true },
   { nombre: 'Licenciatura',  monto: 1200, dia_pago: 15, color: '#003366', activo: true },
 ];
-
 const NOMBRES = [
   'Luis Ángel Hernández', 'Sofía Ramírez Cortés', 'Diego Emiliano Aranda',
   'Ximena Isabel Flores', 'Mateo Sánchez Ruiz', 'Renata Camila Vázquez',
@@ -38,15 +37,15 @@ async function post(tabla, body) {
 
 async function main() {
   // Limpieza
-  for (const t of ['pagos', 'notas', 'estudiantes', 'niveles', 'config']) {
+  for (const t of ['cobranza_pagos', 'cobranza_notas', 'cobranza_estudiantes', 'cobranza_niveles', 'cobranza_config']) {
     await fetch(`${REST}/${t}?id=neq.00000000-0000-0000-0000-000000000000`, {
       method: 'DELETE', headers: H, body: '{}',
     });
   }
 
   // Niveles
-  for (const n of NIVELES) await post('niveles', n);
-  const niveles = await get('niveles', '?select=*');
+  for (const n of NIVELES) await post('cobranza_niveles', n);
+  const niveles = await get('cobranza_niveles', '?select=*');
 
   // Estudiantes
   const creados = [];
@@ -64,7 +63,7 @@ async function main() {
       activo: true,
       matricula: `IAFE-2024-${1000 + i}`,
     };
-    const r = await post('estudiantes', est);
+    const r = await post('cobranza_estudiantes', est);
     if (Array.isArray(r) && r[0]) {
       creados.push({ ...r[0], monto: override ?? nivel.monto });
     }
@@ -85,7 +84,7 @@ async function main() {
       const esActual = a === anio && m === mes;
       const pagado = esActual ? (pagos % 3 !== 0) : (pagos % 17 !== 0);
       const dia = Math.min(e.dia_pago || 15, new Date(a, m, 0).getDate());
-      await post('pagos', {
+      await post('cobranza_pagos', {
         estudiante_id: e.id,
         anio: a,
         mes: m,
@@ -102,12 +101,12 @@ async function main() {
   // Notas de ejemplo
   let notas = 0;
   for (let i = 0; i < creados.length; i += 7) {
-    await post('notas', { estudiante_id: creados[i].id, texto: 'Familia contactada; pagan en los primeros días del mes.' });
+    await post('cobranza_notas', { estudiante_id: creados[i].id, texto: 'Familia contactada; pagan en los primeros días del mes.' });
     notas++;
   }
 
   // Config de banco
-  await post('config', {
+  await post('cobranza_config', {
     clave: 'banco',
     valor: {
       banco: 'Banorte',
