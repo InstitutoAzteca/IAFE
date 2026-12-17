@@ -12,7 +12,6 @@
 
 import { tabla, supabase } from '../js/services/db.js';
 import { DEFAULT_NIVELES } from '../js/config.js';
-
 const NOMBRES = [
   'Luis Ángel Hernández', 'Sofía Ramírez Cortés', 'Diego Emiliano Aranda',
   'Ximena Isabel Flores', 'Mateo Sánchez Ruiz', 'Renata Camila Vázquez',

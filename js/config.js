@@ -1,11 +1,24 @@
 // js/config.js
-// Configuración de la aplicación. La URL y la anon key son públicas por diseño
-// (la seguridad la aporta Supabase Auth + las policies RLS del schema `cobranza`).
+// Configuración de la aplicación.
+//
+// La URL y la anon key son públicas por diseño: van incrustadas en el
+// JavaScript del navegador, así que no son un secreto. La seguridad la
+// aportan las policies RLS del schema `cobranza`.
+//
+// Para cambiar de proyecto Supabase, edita SOLO este bloque.
 
-export const SUPABASE_URL = 'https://wwpzmykgwathjwkcnrio.supabase.co';
+/** Datos del proyecto de Supabase. */
+export const PROYECTO = Object.freeze({
+  url: 'https://vqnmpuwfkegwpferheid.supabase.co',
+  anonKey:
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxbm1wdXdma2Vnd3BmZXJoZWlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0NzkxNDgsImV4cCI6MjExMzA1NTE0OH0.Eg-Y7FtI3LZUMhJqFOlvHbHAOJfRV4e1_IvmNbJilbU',
+});
 
-export const SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind3cHpteWtnd2F0aGp3a2NucmlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc5NTg2MDAsImV4cCI6MjEwMzUzNDYwMH0.FLEgfUFYpzmMLU6EzAZ2EDGx15Ay4lwkieCz5GyUNkM';
+export const SUPABASE_URL = PROYECTO.url;
+export const SUPABASE_ANON_KEY = PROYECTO.anonKey;
+
+/** project_ref del proyecto (lo que se ve en la URL y en el panel). */
+export const PROJECT_REF = PROYECTO.url.replace(/^https:\/\//, '').replace(/\.supabase\.co$/, '');
 
 /**
  * Backend alternativo para desarrollo.
@@ -22,8 +35,20 @@ export const MODO_MOCK =
 
 export const MOCK_URL = 'http://localhost:8081';
 
-/** Nombre del schema de PostgREST donde viven las tablas de cobranza. */
-export const SCHEMA = 'cobranza';
+/**
+ * Nombres de las tablas en la base de datos.
+ *
+ * Viven en el schema `public` (que es el que PostgREST expone por defecto)
+ * con prefijo `cobranza_` para que sean autoexplicativos en el panel de
+ * Supabase y no choquen con otras tablas.
+ */
+export const TABLAS = Object.freeze({
+  niveles:     'cobranza_niveles',
+  estudiantes: 'cobranza_estudiantes',
+  pagos:       'cobranza_pagos',
+  notas:       'cobranza_notas',
+  config:      'cobranza_config',
+});
 
 /** Datos bancarios por defecto (editables desde Configuración). */
 export const DEFAULT_BANK_INFO = Object.freeze({

@@ -2,7 +2,7 @@
 // Entry point: router + estado global + helpers de UI (toast, modal, drawer).
 
 import { niveles, estudiantes, pagos, notas, leerConfig, guardarConfig } from './services/db.js';
-import { MODO_MOCK } from './config.js';
+import { MODO_MOCK, PROJECT_REF } from './config.js';
 import { renderDashboard }     from './views/dashboard.js';
 import { renderEstudiantes }   from './views/estudiantes.js';
 import { renderPagos }         from './views/pagos.js';
@@ -190,16 +190,13 @@ function cerrarMenuMovil({ devolverFoco = false } = {}) {
 function diagnosticoConexion(error = '') {
   const msg = String(error);
   if (/PGRST205|Could not find the table/i.test(msg)) {
-    return { paso: 'tablas', titulo: 'Falta crear las tablas' };
+    return { paso: 'tablas', titulo: 'Faltan las tablas de cobranza' };
   }
-  if (/PGRST106|Invalid schema/i.test(msg)) {
-    return { paso: 'schema', titulo: 'Falta exponer el schema en la API' };
+  if (/42501|permission denied|Unauthorized/i.test(msg)) {
+    return { paso: 'permisos', titulo: 'Faltan los permisos de la API' };
   }
-  if (/PGRST125|Invalid path/i.test(msg)) {
-    return { paso: 'schema', titulo: 'Falta exponer el schema en la API' };
-  }
-  if (/42501|permission|Unauthorized/i.test(msg)) {
-    return { paso: 'permisos', titulo: 'Permisos insuficientes' };
+  if (/PGRST106|Invalid schema|PGRST125|Invalid path/i.test(msg)) {
+    return { paso: 'schema', titulo: 'El schema no está expuesto en la API' };
   }
   if (/fetch|Failed to fetch|NetworkError/i.test(msg)) {
     return { paso: 'red', titulo: 'No se pudo conectar con el servidor' };
@@ -219,6 +216,8 @@ function pantallaErrorConexion(error = '') {
       </div>
     </div>`;
 
+  const proyecto = `<p class="mt-2 text-ink-500">Proyecto: <code class="font-mono">${escapeHTML(PROJECT_REF)}</code></p>`;
+
   let pasos = '';
 
   if (MODO_MOCK) {
@@ -232,33 +231,26 @@ function pantallaErrorConexion(error = '') {
         'Paso 1 — Crear las tablas',
         `<p>Pega el contenido del archivo <code class="font-mono">supabase/cobranza-schema.sql</code>
          en el SQL Editor de Supabase y ejecútalo. Crea 5 tablas, índices, RLS y las policies.</p>
-         <p class="mt-2 text-ink-500">Proyecto: <code class="font-mono">wwpzmykgwathjwkcnrio</code></p>`
+         ${proyecto}`
       )}
       ${bloque(
-        'Paso 2 — Exponer el schema en la API',
-        '<code class="whitespace-pre">ALTER ROLE authenticator\n  SET pgrst.db_schemas = \'public,cobranza\';</code>',
+        'Paso 2 — Dar permisos a la API',
+        '<code class="whitespace-pre">GRANT SELECT, INSERT, UPDATE, DELETE\n  ON ALL TABLES IN SCHEMA public TO anon;</code>',
         true
-      )}`;
-  } else if (d.paso === 'schema') {
-    pasos = `
-      ${bloque(
-        'Paso 1 — Exponer el schema en la API',
-        '<code class="whitespace-pre">ALTER ROLE authenticator\n  SET pgrst.db_schemas = \'public,cobranza\';</code>',
-        true
-      )}
-      ${bloque(
-        'Paso 2 — Verificar que las tablas existen',
-        `<p>Si el error sigue, es que la migración no se aplicó. Pega
-         <code class="font-mono">supabase/cobranza-schema.sql</code> en el SQL Editor y ejecútalo.</p>`
       )}`;
   } else if (d.paso === 'permisos') {
     pasos = bloque(
-      'Revisa las policies (RLS)',
-      `<p>Las tablas existen pero el acceso fue denegado. Ejecuta en el SQL Editor:</p>
-       <code class="whitespace-pre mt-2">drop policy if exists "pagos_admin_all" on cobranza.pagos;
-create policy "pagos_admin_all" on cobranza.pagos
-  for all to anon
-  using (true) with check (true);</code>`
+      'Paso 1 — Dar permisos a la API',
+      '<code class="whitespace-pre">GRANT SELECT, INSERT, UPDATE, DELETE\n  ON ALL TABLES IN SCHEMA public TO anon;\n\nGRANT USAGE ON SCHEMA public TO anon;</code>',
+      true
+    );
+  } else if (d.paso === 'schema') {
+    pasos = bloque(
+      'Revisa la configuración de la API',
+      `<p>Las tablas existen pero PostgREST no las ve. Comprueba que
+       <code class="font-mono">pgrst.db_schemas</code> incluya
+       <code class="font-mono">public</code>.</p>
+       ${proyecto}`
     );
   } else if (d.paso === 'red') {
     pasos = bloque(
@@ -268,7 +260,7 @@ create policy "pagos_admin_all" on cobranza.pagos
   } else {
     pasos = bloque(
       'Revisa la consola del navegador',
-      `<p>Abre la consola (F12) para ver el detalle técnico del error.</p>`
+      '<p>Abre la consola (F12) para ver el detalle técnico del error.</p>'
     );
   }
 

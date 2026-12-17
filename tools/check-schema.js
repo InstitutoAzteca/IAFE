@@ -8,7 +8,7 @@ const sql = readFileSync('supabase/cobranza-schema.sql', 'utf8');
 
 // Columnas declaradas por tabla
 const declaradas = {};
-const reTabla = /create table if not exists cobranza\.(\w+)\s*\(([\s\S]*?)\n\);/gi;
+const reTabla = /create table if not exists public\.(cobranza_\w+)\s*\(([\s\S]*?)\n\);/gi;
 let m;
 while ((m = reTabla.exec(sql)) !== null) {
   const tabla = m[1];
@@ -43,11 +43,11 @@ console.log('\nColumnas usadas por la app:', [...usadas].sort().join(', '));
 
 // Verificación por tabla
 const esperadas = {
-  niveles: ['nombre', 'monto', 'dia_pago', 'activo', 'color'],
-  estudiantes: ['nombre', 'telefono', 'email', 'nivel_id', 'monto_override', 'dia_pago', 'exento', 'iafe_usuario_id', 'matricula', 'activo'],
-  pagos: ['estudiante_id', 'anio', 'mes', 'monto', 'estado', 'fecha_pago', 'metodo', 'referencia', 'notas'],
-  notas: ['estudiante_id', 'texto'],
-  config: ['clave', 'valor'],
+  cobranza_niveles:     ['nombre', 'monto', 'dia_pago', 'activo', 'color'],
+  cobranza_estudiantes: ['nombre', 'telefono', 'email', 'nivel_id', 'monto_override', 'dia_pago', 'exento', 'iafe_usuario_id', 'matricula', 'activo'],
+  cobranza_pagos:       ['estudiante_id', 'anio', 'mes', 'monto', 'estado', 'fecha_pago', 'metodo', 'referencia', 'notas'],
+  cobranza_notas:       ['estudiante_id', 'texto'],
+  cobranza_config:      ['clave', 'valor'],
 };
 
 let problemas = 0;

@@ -5,114 +5,143 @@
 | Componente | Estado |
 |---|---|
 | Aplicación (6 vistas, CRUD, mensajes, export) | ✅ Completo y probado |
-| Suite de pruebas (75 pruebas) | ✅ En verde |
-| Backend local de demostración | ✅ Funcionando |
-| Migración SQL en Supabase | ⏳ **Pendiente de aplicar** (ver abajo) |
-| Usuario administrador en Supabase Auth | ⏳ **Pendiente de crear** |
+| Suite de pruebas (131 pruebas) | ✅ En verde |
+| Proyecto Supabase `vqnmpuwfkegwpferheid` | ✅ Migración aplicada |
+| Tablas `public.cobranza_*` (5) | ✅ Con índices, RLS, policies y permisos |
+| Datos de ejemplo (3 niveles, 24 estudiantes, 176 pagos) | ✅ Cargados |
+| GitHub Pages | ✅ Publicado |
+| Tabla `iafe_usuarios` (origen del importador) | ⚠️ No existe en este proyecto |
 
 ---
 
-## Paso 1 — Aplicar la migración SQL
+## Cómo usarlo
 
-La migración está en **`supabase/cobranza-schema.sql`**.
+### La app
 
-Cópiala y pégala en el **SQL Editor** de Supabase:
+**https://institutoazteca.github.io/IAFE/**
 
-1. Abre https://supabase.com/dashboard
-2. Selecciona el proyecto **`wwpzmykgwathjwkcnrio`** (el mismo del sitio `alebrijesteotihuacan.com`)
-3. Menú lateral → **SQL Editor** → **New query**
-4. Pega el contenido de `supabase/cobranza-schema.sql`
-5. Clic en **Run**
+Sin login: abre directo al dashboard.
 
-> El script es **idempotente**: puedes ejecutarlo varias veces sin romper nada.
-
-### Luego, expone el schema en la API
-
-Ejecuta esta línea (también en el SQL Editor):
-
-```sql
-ALTER ROLE authenticator SET pgrst.db_schemas = 'public,cobranza';
-```
-
-Y para que el importador desde IAFE funcione, añade `iafe`:
-
-```sql
-ALTER ROLE authenticator SET pgrst.db_schemas = 'public,iafe,cobranza';
-```
-
-> ⚠️ **No afecta al sitio web** `alebrijesteotihuacan.com`: sólo usa el schema `public`.
->
-> Es reversible con:
-> ```sql
-> ALTER ROLE authenticator RESET pgrst.db_schemas;
-> ```
-
-### Verifica que funcionó
-
-```sql
-select table_name from information_schema.tables
-where table_schema = 'cobranza' order by table_name;
-```
-
-Debe listar: `config`, `estudiantes`, `niveles`, `notas`, `pagos`.
-
----
-
-## Paso 2 — Listo
-
-**No hay login**: la app abre directo al dashboard (un solo usuario).
-
-No hay que crear nada en Supabase Auth.
-
-> ⚠️ Las policies RLS están aplicadas al rol `anon`. Si en el futuro quieres
-> añadir login, cambia `to anon` por `to authenticated` en las 5 policies
-> de `supabase/cobranza-schema.sql`.
-
----
-
-## Paso 3 — Probar la app
+### En local
 
 ```bash
-npm start
+npm install
+npm start          # servidor en :8080
 ```
 
-Abre `http://localhost:8080` (sin `?mock=1`, para usar Supabase real).
+Abre `http://localhost:8080`.
 
-### Cargar datos de ejemplo (opcional)
+Si quieres trabajar sin tocar la base real:
 
-Abre la consola del navegador (F12) en la app y ejecuta:
+```bash
+node tools/mock-backend.js   # terminal 1 — backend simulado en :8081
+node tools/seed-mock.js      # terminal 2 — datos de ejemplo
+npm start                    # terminal 3
+```
+
+Y abre `http://localhost:8080/?mock=1`.
+
+---
+
+## Para verificar los cambios
+
+```bash
+npm test                       # 117 pruebas (API, lógica, UI, flujo, tooltips)
+node tools/test-real.js        # 14 pruebas contra la BD real de Supabase
+node tools/test-produccion.js  # verifica el sitio desplegado
+npm run screenshots            # capturas en screenshots/
+```
+
+---
+
+## Cambiar de proyecto Supabase
+
+Todo está centralizado en **`js/config.js`**:
 
 ```js
-await import('./tools/seed.js').then(m => m.seedDemo());
+export const PROYECTO = Object.freeze({
+  url: 'https://vqnmpuwfkegwpferheid.supabase.co',
+  anonKey: '...',
+});
+
+export const TABLAS = Object.freeze({
+  niveles:     'cobranza_niveles',
+  estudiantes: 'cobranza_estudiantes',
+  pagos:       'cobranza_pagos',
+  notas:       'cobranza_notas',
+  config:      'cobranza_config',
+});
 ```
 
-Crea 3 niveles, 24 estudiantes y 8 meses de pagos.
+Después de cambiar el proyecto, aplica `supabase/cobranza-schema.sql` en su
+SQL Editor.
 
 ---
 
-## Alternativa: modo demostración (sin tocar Supabase)
+## Sobre el importador de estudiantes de IAFE
 
-Si quieres ver la app funcionando **ahora mismo**, sin aplicar la migración:
+El importador (Configuración → Importar desde IAFE) busca la tabla
+`public.iafe_usuarios`, que **no existe en este proyecto**.
+
+Si quieres usarlo:
+
+1. Crea la tabla (SQL incluido como comentario en `supabase/cobranza-schema.sql`):
+
+```sql
+create table if not exists public.iafe_usuarios (
+  id uuid primary key default gen_random_uuid(),
+  nombre text not null,
+  apellidos text,
+  email text,
+  telefono text,
+  nivel_academico text,
+  tipo text not null default 'estudiante',
+  activo boolean not null default true
+);
+grant select on public.iafe_usuarios to anon;
+```
+
+2. Si tus estudiantes están en otra tabla, cambia la constante `TABLA_IAFE`
+   en `js/services/db.js`.
+
+Mientras tanto, la app funciona con los estudiantes que cargues
+directamente en la vista de Estudiantes.
+
+---
+
+## Notas técnicas
+
+### Las tablas están en `public`, no en un schema propio
+
+En Supabase gestionado, `ALTER ROLE ... SET pgrst.db_schemas` no recarga el
+cache de PostgREST sin reiniciar el servicio, y el `NOTIFY pgrst, 'reload
+config'` no lo logra desde SQL. Como `public` ya está expuesto, las tablas
+funcionan de inmediato.
+
+El prefijo `cobranza_` las hace autoexplicativas en el panel.
+
+### Sin login
+
+La app es de un solo usuario. Las policies RLS aplican al rol `anon`, así que
+cualquiera con la URL y la anon key puede leer y escribir los datos (la anon
+key va incrustada en el JavaScript del navegador).
+
+Para añadir login: cambia `to anon` por `to authenticated` en las 5 policies
+y activa Supabase Auth en `index.html`.
+
+### Publicación en GitHub Pages
+
+Se publica desde la rama `gh-pages` (método legacy), porque la API de Pages
+del repositorio está deshabilitada y `actions/configure-pages` no puede
+habilitarla sin permisos de administrador.
 
 ```bash
-node tools/mock-backend.js    # terminal 1
-node tools/seed-mock.js       # terminal 2 (datos de ejemplo)
-node server.js                # terminal 3
+git checkout gh-pages
+git rm -r --cached .github
+git add -A && git commit -m "build: actualizar publicación"
+git push origin gh-pages
+git checkout main
 ```
 
-Abre `http://localhost:8080/?mock=1`. La app entra directo, sin login.
-
----
-
-## ⚙️ Nota sobre el MCP de Supabase
-
-El MCP de Supabase configurado en opencode apunta a un proyecto que **no existe**
-(`wqbetqxdtbqjpzyheiru`) y su token OAuth expiró el **10/11/2026**. Por eso no
-se pudo aplicar la migración automáticamente.
-
-Si quieres arreglarlo:
-1. Re-autentica el MCP (login OAuth en el navegador)
-2. O cambia `project_ref` en `~/.config/opencode/opencode.json` a
-   `wwpzmykgwathjwkcnrio`
-
-Mientras tanto, el paso 1 manual toma **2 minutos**.
+> El remoto debe usar el usuario con permiso de escritura:
+> `https://InstitutoAzteca@github.com/InstitutoAzteca/IAFE.git`

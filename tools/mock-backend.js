@@ -30,11 +30,11 @@ const ARCHIVO = join(__dirname, '.mock-data.json');
 // ============================================================================
 
 let DB = {
-  niveles: [],
-  estudiantes: [],
-  pagos: [],
-  notas: [],
-  config: [],
+  cobranza_niveles: [],
+  cobranza_estudiantes: [],
+  cobranza_pagos: [],
+  cobranza_notas: [],
+  cobranza_config: [],
 };
 
 async function cargar() {
@@ -61,7 +61,13 @@ async function guardar() {
   }
 }
 
-const TABLAS = new Set(['niveles', 'estudiantes', 'pagos', 'notas', 'config']);
+const TABLAS = new Set([
+  'cobranza_niveles',
+  'cobranza_estudiantes',
+  'cobranza_pagos',
+  'cobranza_notas',
+  'cobranza_config',
+]);
 
 // ============================================================================
 //  HELPERS
@@ -195,8 +201,11 @@ const server = createServer(async (req, res) => {
       const ahora = new Date().toISOString();
       const fila = { id: item.id || randomUUID(), ...item, created_at: item.created_at || ahora, updated_at: ahora };
 
-      // Unique: estudiantes (no aplica), pagos (estudiante_id, anio, mes)
-      if (tabla === 'pagos') {
+      // Constraints únicos (espejo de la migración SQL):
+      //  - pagos: (estudiante_id, anio, mes)
+      //  - niveles: nombre
+      //  - config: clave
+      if (tabla === 'cobranza_pagos') {
         const dup = filas.find((p) =>
           p.estudiante_id === fila.estudiante_id &&
           Number(p.anio) === Number(fila.anio) &&
@@ -205,16 +214,43 @@ const server = createServer(async (req, res) => {
         if (dup) {
           return json(409, {
             code: '23505',
-            message: 'duplicate key value violates unique constraint "uq_pago_estudiante_mes"',
+            message: 'duplicate key value violates unique constraint "uq_cobranza_pago_estudiante_mes"',
             details: 'Key (estudiante_id, anio, mes) already exists.',
             hint: null,
           });
         }
       }
-      if (tabla === 'niveles') {
+      if (tabla === 'cobranza_niveles') {
         const dup = filas.find((p) => p.nombre === fila.nombre);
         if (dup) {
-          return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "niveles_nombre_key"' });
+          return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "cobranza_niveles_nombre_key"' });
+        }
+      }
+      if (tabla === 'cobranza_config') {
+        const dup = filas.find((p) => p.clave === fila.clave);
+        if (dup) {
+          return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "cobranza_config_pkey"' });
+        }
+      }
+
+      // CHECK: estado del pago
+      if (tabla === 'cobranza_pagos' && fila.estado && !['pendiente', 'pagado'].includes(fila.estado)) {
+        return json(400, {
+          code: '23514',
+          message: 'new row for relation "cobranza_pagos" violates check constraint',
+          details: `Failing row contains (estado) = "${fila.estado}"`,
+        });
+      }
+
+      // FK: nivel_id debe existir
+      if (tabla === 'cobranza_estudiantes' && fila.nivel_id) {
+        const existe = DB.cobranza_niveles.some((n) => n.id === fila.nivel_id);
+        if (!existe) {
+          return json(400, {
+            code: '23503',
+            message: 'insert or update on table "cobranza_estudiantes" violates foreign key constraint "estudiantes_nivel_id_fkey"',
+            details: `Key (nivel_id)=(${fila.nivel_id}) is not present in table "cobranza_niveles".`,
+          });
         }
       }
 
@@ -244,9 +280,9 @@ const server = createServer(async (req, res) => {
     DB[tabla] = filas.filter((f) => !ids.has(f.id));
 
     // Cascada: al borrar estudiantes, borrar sus pagos y notas
-    if (tabla === 'estudiantes') {
-      DB.pagos = DB.pagos.filter((p) => !ids.has(p.estudiante_id));
-      DB.notas = DB.notas.filter((n) => !ids.has(n.estudiante_id));
+    if (tabla === 'cobranza_estudiantes') {
+      DB.cobranza_pagos = DB.cobranza_pagos.filter((p) => !ids.has(p.estudiante_id));
+      DB.cobranza_notas = DB.cobranza_notas.filter((n) => !ids.has(n.estudiante_id));
     }
     await guardar();
     return json(200, objetivo);
