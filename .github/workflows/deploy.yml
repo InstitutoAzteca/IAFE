@@ -26,6 +26,11 @@ jobs:
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5
+        with:
+          # `enablement: true` habilita GitHub Pages si el repositorio lo tiene
+          # desactivado. Es necesario en cuentas de usuario donde Pages no
+          # viene activo por defecto.
+          enablement: true
 
       - name: Subir artefacto
         uses: actions/upload-pages-artifact@v3
