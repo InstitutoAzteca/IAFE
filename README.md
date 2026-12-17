@@ -383,6 +383,18 @@ URL pública: **https://institutoazteca.github.io/IAFE/**
 > deshabilitada y `actions/configure-pages` no puede habilitarla sin
 > permisos de administrador.
 
+### ⚠️ Sobre el remoto de git
+
+El remoto debe apuntar con el usuario que tiene permiso de escritura:
+
+```bash
+git remote set-url origin "https://InstitutoAzteca@github.com/InstitutoAzteca/IAFE.git"
+```
+
+Si se deja como `https://github.com/InstitutoAzteca/IAFE.git`, git intenta
+usar el token de otra cuenta y el push falla con *Permission denied* (o se
+queda colgado pidiendo credenciales).
+
 ### Verificar el sitio desplegado
 
 ```bash
