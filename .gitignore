@@ -1,0 +1,27 @@
+# Dependencias / node_modules
+node_modules/
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log
+npm-debug.log*
+
+# Entorno (nunca subas claves privadas)
+.env
+.env.local
+.env.*.local
+
+# Datos del backend local de demostración
+tools/.mock-data.json
+
+# Capturas de pantalla generadas
+screenshots/

@@ -1,0 +1,351 @@
+// js/services/db.js
+// Cliente Supabase + acceso a las tablas del schema `cobranza`.
+//
+// Todas las consultas pasan por aquí para centralizar:
+//   - el nombre del schema
+//   - la carga de la config global (datos bancarios, umbrales de mora)
+//   - el manejo de errores
+
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, SCHEMA, MODO_MOCK, MOCK_URL } from '../config.js';
+
+/**
+ * Cliente Supabase.
+ *
+ * La app es de UN SOLO USUARIO y no tiene login, así que el cliente se crea
+ * con la anon key y sin persistencia de sesión. Las policies RLS del schema
+ * `cobranza` están aplicadas al rol `anon` (ver `supabase/cobranza-schema.sql`).
+ *
+ * En modo mock (`?mock=1`) apunta al backend local de `tools/mock-backend.js`,
+ * que expone la misma API REST. Esto permite desarrollar y probar la app
+ * sin aplicar la migración SQL todavía.
+ */
+export const supabase = createClient(
+  MODO_MOCK ? MOCK_URL : SUPABASE_URL,
+  SUPABASE_ANON_KEY,
+  { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+);
+
+/**
+ * Referencia a una tabla del schema `cobranza`.
+ *
+ * El backend local expone las tablas directamente en `/rest/v1/<tabla>`
+ * (sin prefijo de schema), así que en modo mock se omite `.schema()`.
+ */
+export function tabla(nombre) {
+  const t = MODO_MOCK
+    ? supabase.from(nombre)
+    : supabase.schema(SCHEMA).from(nombre);
+  return t;
+}
+
+// ============ ERRORES ============ //
+
+/** Convierte el error de Supabase en un mensaje legible. */
+export function mensajeError(err) {
+  if (!err) return 'Error desconocido';
+  if (err.code === 'PGRST205') {
+    return `El schema "${SCHEMA}" no está expuesto en la API de Supabase. ` +
+           `Ejecuta en el SQL Editor: ALTER ROLE authenticator SET pgrst.db_schemas = 'public,${SCHEMA}';`;
+  }
+  if (err.code === '42501') return 'Sin permisos: tu sesión no tiene autorización.';
+  if (err.code === '23505') return 'Ese registro ya existe (duplicado).';
+  if (err.code === '23503') return 'No se puede: hay registros relacionados.';
+  return err.message || String(err);
+}
+
+/** Lanza una excepción con mensaje amigable si hay error. */
+function fallar(err, contexto) {
+  const msg = mensajeError(err);
+  console.error(`[db:${contexto}]`, err);
+  throw new Error(msg);
+}
+
+// ============ CONFIG GLOBAL ============ //
+
+/** Lee toda la tabla `config` como objeto { clave: valor }. */
+export async function leerConfig() {
+  const { data, error } = await tabla('config').select('clave, valor');
+  if (error) fallar(error, 'config.select');
+  const out = {};
+  for (const row of data || []) {
+    // PostgREST devuelve `jsonb` ya parseado, pero el backend local lo
+    // guarda como texto. Normalizamos aquí.
+    let valor = row.valor;
+    if (typeof valor === 'string') {
+      try { valor = JSON.parse(valor); } catch { /* se deja como texto */ }
+    }
+    out[row.clave] = valor;
+  }
+  return out;
+}
+
+/** Guarda (upsert) una clave de configuración. */
+export async function guardarConfig(clave, valor) {
+  const { error } = await tabla('config').upsert(
+    { clave, valor, updated_at: new Date().toISOString() },
+    { onConflict: 'clave' }
+  );
+  if (error) fallar(error, 'config.upsert');
+}
+
+// ============ REFRESCO INMEDIATO ============ //
+
+/**
+ * Suscriptores activos, para poder refrescar al instante tras una escritura.
+ * @type {Map<string, Set<Function>>}
+ */
+const _suscriptores = new Map();
+
+/** Registra un suscriptor y devuelve la función para cancelarlo. */
+function registrarSuscriptor(tablaNombre, cb) {
+  if (!_suscriptores.has(tablaNombre)) _suscriptores.set(tablaNombre, new Set());
+  const set = _suscriptores.get(tablaNombre);
+  set.add(cb);
+  return () => set.delete(cb);
+}
+
+/** Fuerza una recarga inmediata de los suscriptores de una tabla. */
+export async function refrescar(tablaNombre) {
+  const set = _suscriptores.get(tablaNombre);
+  if (!set || set.size === 0) return;
+  try {
+    const { data, error } = await tabla(tablaNombre).select('*');
+    if (error) throw error;
+    for (const cb of set) cb(data || []);
+  } catch (e) {
+    console.error(`[db:refrescar:${tablaNombre}]`, e);
+  }
+}
+
+/** Refresca varias tablas a la vez. */
+export async function refrescarVarias(...nombres) {
+  await Promise.all(nombres.map((n) => refrescar(n)));
+}
+
+// ============ SUSCRIPCIONES ============ //
+
+/**
+ * Suscripción a los cambios de una tabla.
+ *
+ * Supabase JS v2 ya no expone `.subscribe()` en el builder de PostgREST: el
+ * realtime oficial requiere canales (`postgres_changes`) y que las tablas
+ * estén añadidas a la publicación `supabase_realtime`, lo cual implica
+ * permisos que este proyecto personal no necesita.
+ *
+ * Por eso usamos **polling**, combinado con un refresco inmediato tras cada
+ * escritura (`refrescar`). Así la UI responde al instante cuando el admin
+ * guarda algo, y se mantiene sincronizada si cambia desde otra pestaña.
+ *
+ * @param {string} nombre  tabla a observar
+ * @param {Function} cb     se llama con el arreglo completo de filas
+ * @param {Function} [onError]
+ * @returns {Function} función para cancelar la suscripción
+ */
+function suscribir(nombre, cb, onError, intervaloMs = 5000) {
+  let vivo = true;
+
+  const tick = async () => {
+    if (!vivo) return;
+    try {
+      const { data, error } = await tabla(nombre).select('*');
+      if (error) throw error;
+      if (vivo) cb(data || []);
+    } catch (e) {
+      console.error(`[db:${nombre}]`, e);
+      onError?.(e);
+    }
+    if (vivo) setTimeout(tick, intervaloMs);
+  };
+
+  const cancelarRegistro = registrarSuscriptor(nombre, cb);
+  tick();
+
+  return () => {
+    vivo = false;
+    cancelarRegistro();
+  };
+}
+
+// ============ NIVELES ============ //
+
+export const niveles = {
+  async all() {
+    const { data, error } = await tabla('niveles').select('*').order('nombre');
+    if (error) fallar(error, 'niveles.all');
+    return data || [];
+  },
+  async add(datos) {
+    const { data, error } = await tabla('niveles').insert(datos).select().single();
+    if (error) fallar(error, 'niveles.add');
+    refrescar('niveles');
+    return data;
+  },
+  async update(id, datos) {
+    const { data, error } = await tabla('niveles').update(datos).eq('id', id).select().single();
+    if (error) fallar(error, 'niveles.update');
+    refrescar('niveles');
+    return data;
+  },
+  async remove(id) {
+    const { error } = await tabla('niveles').delete().eq('id', id);
+    if (error) fallar(error, 'niveles.remove');
+    refrescarVarias('niveles', 'estudiantes');
+  },
+  subscribe(cb, onError) {
+    return suscribir('niveles', cb, onError);
+  },
+};
+
+// ============ ESTUDIANTES ============ //
+
+export const estudiantes = {
+  async all() {
+    const { data, error } = await tabla('estudiantes').select('*').order('nombre');
+    if (error) fallar(error, 'estudiantes.all');
+    return data || [];
+  },
+  async add(datos) {
+    const { data, error } = await tabla('estudiantes').insert(datos).select().single();
+    if (error) fallar(error, 'estudiantes.add');
+    refrescar('estudiantes');
+    return data;
+  },
+  async update(id, datos) {
+    const { data, error } = await tabla('estudiantes').update(datos).eq('id', id).select().single();
+    if (error) fallar(error, 'estudiantes.update');
+    refrescar('estudiantes');
+    return data;
+  },
+  async remove(id) {
+    const { error } = await tabla('estudiantes').delete().eq('id', id);
+    if (error) fallar(error, 'estudiantes.remove');
+    refrescarVarias('estudiantes', 'pagos', 'notas');
+  },
+  subscribe(cb, onError) {
+    return suscribir('estudiantes', cb, onError);
+  },
+};
+
+// ============ PAGOS ============ //
+
+export const pagos = {
+  async all() {
+    const { data, error } = await tabla('pagos').select('*').order('anio', { ascending: false }).order('mes', { ascending: false });
+    if (error) fallar(error, 'pagos.all');
+    return data || [];
+  },
+  async add(datos) {
+    const { data, error } = await tabla('pagos').insert(datos).select().single();
+    if (error) fallar(error, 'pagos.add');
+    refrescar('pagos');
+    return data;
+  },
+  async update(id, datos) {
+    const { data, error } = await tabla('pagos').update(datos).eq('id', id).select().single();
+    if (error) fallar(error, 'pagos.update');
+    refrescar('pagos');
+    return data;
+  },
+  async remove(id) {
+    const { error } = await tabla('pagos').delete().eq('id', id);
+    if (error) fallar(error, 'pagos.remove');
+    refrescar('pagos');
+  },
+  subscribe(cb, onError) {
+    return suscribir('pagos', cb, onError);
+  },
+};
+
+// ============ NOTAS ============ //
+
+export const notas = {
+  async all() {
+    const { data, error } = await tabla('notas').select('*').order('created_at', { ascending: false });
+    if (error) fallar(error, 'notas.all');
+    return data || [];
+  },
+  async allFor(estudianteId) {
+    const { data, error } = await tabla('notas')
+      .select('*')
+      .eq('estudiante_id', estudianteId)
+      .order('created_at', { ascending: false });
+    if (error) fallar(error, 'notas.allFor');
+    return data || [];
+  },
+  async add(estudianteId, texto) {
+    const { data, error } = await tabla('notas')
+      .insert({ estudiante_id: estudianteId, texto })
+      .select()
+      .single();
+    if (error) fallar(error, 'notas.add');
+    refrescar('notas');
+    return data;
+  },
+  async remove(id) {
+    const { error } = await tabla('notas').delete().eq('id', id);
+    if (error) fallar(error, 'notas.remove');
+    refrescar('notas');
+  },
+  subscribe(cb, onError) {
+    return suscribir('notas', cb, onError);
+  },
+};
+
+// ============ IMPORTADOR DESDE IAFE ============ //
+
+/**
+ * Lee los estudiantes de `iafe.usuarios`.
+ *
+ * El schema `iafe` puede no estar expuesto en PostgREST; en ese caso se
+ * devuelve un error explicativo con el SQL que lo corrige.
+ *
+ * @returns {Promise<Array<{id,nombre,email,telefono,nivel,nivel_raw}>>}
+ */
+export async function leerEstudiantesIAFE() {
+  // El schema `iafe` sólo existe en el proyecto real de Supabase.
+  // En modo mock no hay fuente externa: se avisa con claridad.
+  if (MODO_MOCK) {
+    throw new Error(
+      'El importador desde IAFE sólo funciona contra el proyecto real de Supabase. ' +
+      'Quita el modo mock (borra la "?mock=1" de la URL) para usarlo.'
+    );
+  }
+
+  const { data, error } = await supabase
+    .schema('iafe')
+    .from('usuarios')
+    .select('id, nombre, apellidos, email, telefono, nivel_academico, nivelAcademico, activo, tipo')
+    .eq('tipo', 'estudiante');
+
+  if (error) {
+    console.error('[db:iafe.usuarios]', error);
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      throw new Error(
+        'El schema "iafe" no está expuesto en la API de Supabase. ' +
+        'Ejecuta en el SQL Editor: ALTER ROLE authenticator SET pgrst.db_schemas = \'public,iafe,cobranza\';'
+      );
+    }
+    throw new Error(mensajeError(error));
+  }
+
+  return (data || []).map((u) => ({
+    id: u.id,
+    nombre: [u.nombre, u.apellidos].filter(Boolean).join(' ').trim() || '(sin nombre)',
+    email: u.email || '',
+    telefono: u.telefono || '',
+    nivel_raw: u.nivel_academico || u.nivelAcademico || '',
+    nivel: normalizarNivel(u.nivel_academico || u.nivelAcademico || ''),
+    activo: u.activo !== false,
+  }));
+}
+
+/** Normaliza el nivel académico de IAFE al nombre del nivel de cobranza. */
+export function normalizarNivel(v) {
+  const v2 = String(v || '').trim().toLowerCase();
+  if (!v2) return '';
+  if (v2.includes('secundaria')) return 'Secundaria';
+  if (v2.includes('bachillerato') || v2.includes('prepa')) return 'Bachillerato';
+  if (v2.includes('licenciatura') || v2.includes('universidad') || v2.includes('ingenier')) return 'Licenciatura';
+  return '';
+}
