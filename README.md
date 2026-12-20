@@ -230,7 +230,7 @@ duplicar en futuras importaciones.
 ├── index.html                # Shell + router hash (sin login)
 ├── assets/
 │   ├── logo-iafe.png
-│   └── clabe.png             # Imagen de datos de pago
+│   └── DatosDePago_IAFE.jpeg  # Imagen de datos de pago
 ├── css/
 │   ├── tokens.css            # Design system (paleta IAFE)
 │   └── components.css        # Componentes

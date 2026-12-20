@@ -48,7 +48,7 @@ try {
   const assets = await p.evaluate(async () => {
     const r = await Promise.all([
       fetch('assets/logo-iafe.png'),
-      fetch('assets/clabe.png'),
+      fetch('assets/DatosDePago_IAFE.jpeg'),
       fetch('css/components.css'),
       fetch('css/tokens.css'),
     ]);
