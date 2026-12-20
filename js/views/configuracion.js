@@ -59,7 +59,7 @@ export function renderConfiguracion(root) {
             <div class="text-xs text-ink-500 space-y-1">
               <p class="font-semibold text-ink-700 text-sm">Imagen de datos de pago</p>
               <p>Se adjunta automáticamente cuando copias un mensaje con la opción <em>"Copiar con imagen"</em>.</p>
-              <p class="text-ink-400">Archivo: <code class="font-mono">assets/clabe.png</code></p>
+              <p class="text-ink-400">Archivo: <code class="font-mono">assets/DatosDePago_IAFE.jpeg</code></p>
             </div>
           </div>
         </div>

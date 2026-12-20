@@ -52,10 +52,10 @@ export const TABLAS = Object.freeze({
 
 /** Datos bancarios por defecto (editables desde Configuración). */
 export const DEFAULT_BANK_INFO = Object.freeze({
-  banco: 'Banorte',
-  titular: 'Haziel Macias',
-  clabe: '0725 8001 2420 3994 00',
-  concepto: 'Mensualidad',
+  banco: 'NU',
+  titular: 'Areli Peña',
+  clabe: '6381 8001 0151 6939 10',
+  concepto: 'Nombre del Alumno',
 });
 
 /** Umbrales de mora por defecto (editables desde Configuración). */

@@ -96,7 +96,7 @@ try {
   const banco = await page.locator('#b-clabe').count();
   check('Formulario de datos bancarios presente', banco === 1);
 
-  const imgClabe = await page.locator('img[src*="clabe.png"]').count();
+  const imgClabe = await page.locator('img[src*="DatosDePago_IAFE"]').count();
   check('Imagen CLABE visible en configuración', imgClabe >= 1);
 
   // ---------- Modal de estudiante ----------

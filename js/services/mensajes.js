@@ -280,11 +280,11 @@ export async function copiarTexto(texto) {
 }
 
 /** URL de la imagen CLABE pre-diseñada. */
-export const CLABE_IMAGE_URL = 'assets/clabe.png';
+export const CLABE_IMAGE_URL = 'assets/DatosDePago_IAFE.jpeg';
 
 let _clabeBlobPromise = null;
 
-/** Blob PNG de la imagen CLABE (cacheado). */
+/** Blob de la imagen CLABE (cacheado). */
 export function fetchClabeBlob() {
   if (_clabeBlobPromise) return _clabeBlobPromise;
   _clabeBlobPromise = fetch(CLABE_IMAGE_URL)
@@ -303,7 +303,7 @@ export async function copiarImagenCLABE() {
       navigator.clipboard &&
       typeof navigator.clipboard.write === 'function') {
     try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
       return { ok: true, method: 'clipboard' };
     } catch (e) {
       console.warn('Clipboard image no soportado, se descargará', e);
@@ -313,7 +313,7 @@ export async function copiarImagenCLABE() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'datos-pago.png';
+  a.download = 'datos-pago.jpg';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -334,7 +334,7 @@ export async function copiarMensajeConImagen(texto) {
     try {
       const item = new ClipboardItem({
         'text/plain': new Blob([texto], { type: 'text/plain' }),
-        'image/png': blob,
+        [blob.type || 'image/png']: blob,
       });
       await navigator.clipboard.write([item]);
       return { ok: true, method: 'multi', imageOk: true };
@@ -348,7 +348,7 @@ export async function copiarMensajeConImagen(texto) {
 
   if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
     try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
       return { ok: true, method: 'image-only', imageOk: true };
     } catch { /* cae al fallback */ }
   }
@@ -356,7 +356,7 @@ export async function copiarMensajeConImagen(texto) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'datos-pago.png';
+  a.download = 'datos-pago.jpg';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
