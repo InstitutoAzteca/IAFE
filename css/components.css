@@ -215,6 +215,17 @@
 .icon-btn:hover { background: var(--gray-100); color: var(--ink-700); }
 .icon-btn-danger:hover { background: var(--danger-light); color: var(--danger); }
 
+/* Cerrar (modal y drawer): botón redondo, siempre visible. */
+.icon-btn-cerrar {
+  color: var(--ink-400);
+  border-radius: var(--r-full);
+}
+.icon-btn-cerrar:hover {
+  background: var(--gray-100);
+  border-color: var(--border);
+  color: var(--ink-700);
+}
+
 .btn-spinner {
   width: 14px;
   height: 14px;
@@ -298,8 +309,8 @@
 }
 
 .switch-row { display: flex; align-items: flex-start; gap: .75rem; }
-.switch-title { font-size: .8125rem; font-weight: 600; color: var(--ink-700); }
-.switch-sub   { font-size: .6875rem; color: var(--ink-400); }
+.switch-title { display: block; font-size: .8125rem; font-weight: 600; color: var(--ink-700); }
+.switch-sub   { display: block; font-size: .6875rem; color: var(--ink-400); margin-top: .125rem; }
 
 .switch {
   position: relative;
@@ -452,20 +463,25 @@
 /* ============================================================================
    FICHA DEL ESTUDIANTE
    ----------------------------------------------------------------------------
-   La plantilla se lee como un archivero de expedientes: cada ficha tiene un
-   lomo de color a la izquierda que dice el estado de un vistazo, el monto
-   como dato principal y una tira de datos al pie.
+   La plantilla se lee como un archivero de expedientes: cada ficha es una
+   hoja con encabezado (nivel + nombre + número de registro), la mensualidad
+   como cifra y los datos como campos rotulados. El lomo de color dice el
+   estado de un vistazo.
+
+   La ficha es un contenedor: con `@container` los campos se acomodan según
+   el ancho de la columna, no según el de la pantalla.
    ========================================================================== */
 
 .ficha {
   position: relative;
   display: flex;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-lg);
-  box-shadow: var(--sh-card);
+  box-shadow: var(--sh-sm);
   overflow: hidden;
   cursor: pointer;
+  container-type: inline-size;
   transition: box-shadow var(--t-base), border-color var(--t-base), transform var(--t-base);
 }
 .ficha:hover {
@@ -480,7 +496,7 @@
 
 /* Lomo: el color del estado de cobro. */
 .ficha-spine {
-  width: 5px;
+  width: 4px;
   flex-shrink: 0;
   background: var(--gray-200);
 }
@@ -488,7 +504,14 @@
 .ficha-spine[data-nivel="atraso1"]    { background: var(--atraso); }
 .ficha-spine[data-nivel="atraso3"]    { background: var(--atraso); }
 .ficha-spine[data-nivel="no_asistir"] { background: var(--critico); }
-.ficha-spine[data-nivel="exento"]     { background: var(--becado); }
+/* Becado: lomo rayado, como el canto de una carpeta marcada exenta. */
+.ficha-spine[data-nivel="exento"] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--gray-300) 0 2px,
+    var(--gray-100) 2px 5px
+  );
+}
 
 .ficha-body {
   flex: 1;
@@ -496,87 +519,143 @@
   display: flex;
   flex-direction: column;
   gap: .75rem;
-  padding: .875rem 1rem .75rem;
+  padding: .875rem 1rem 1rem .9375rem;
 }
-.ficha-head { display: flex; align-items: center; gap: .75rem; min-width: 0; }
 
-.ficha-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: var(--r-md);
-  background: var(--nivel-color, var(--gray-300));
-  color: #fff;
+/* Encabezado */
+.ficha-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.ficha-ident { min-width: 0; }
+.ficha-nivel {
+  display: block;
+  font-size: .5625rem;
   font-weight: 700;
-  letter-spacing: .02em;
-  user-select: none;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--iafe-primary);
 }
-@supports (background: color-mix(in srgb, red 10%, white)) {
-  .ficha-avatar {
-    background: color-mix(in srgb, var(--nivel-color, #6B7280) 13%, #FFFFFF);
-    color: color-mix(in srgb, var(--nivel-color, #6B7280) 88%, #000000);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nivel-color, #6B7280) 26%, #FFFFFF);
-  }
-}
-
-.ficha-ident { flex: 1; min-width: 0; }
 .ficha-nombre {
+  margin: .1875rem 0 0;
   font-family: var(--font-display);
-  font-size: .9375rem;
+  font-size: 1rem;
   font-weight: 600;
-  letter-spacing: -.01em;
+  letter-spacing: -.015em;
+  line-height: 1.25;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ficha-meta { font-size: .6875rem; color: var(--ink-400); margin-top: .0625rem; }
-
-.ficha-monto { text-align: right; flex-shrink: 0; }
-.ficha-monto-label {
+.ficha-expediente {
   display: block;
+  margin-top: .25rem;
+  font-family: var(--font-mono);
+  font-size: .625rem;
+  letter-spacing: .05em;
+  color: var(--ink-400);
+}
+
+/* Cifra principal: la mensualidad */
+.ficha-cifra { text-align: right; flex-shrink: 0; }
+.ficha-cifra-label {
+  display: block;
+  font-size: .5rem;
+  font-weight: 700;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: var(--ink-300);
+}
+.ficha-cifra-valor {
+  display: block;
+  margin-top: .1875rem;
+  font-family: var(--font-mono);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -.04em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Campos: como los campos de un formulario oficial. */
+.ficha-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+  gap: .5rem .875rem;
+  padding-top: .6875rem;
+  border-top: 1px solid var(--border);
+}
+.ficha-campo {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  min-width: 0;
+}
+.ficha-campo-label {
+  flex-shrink: 0;
+  width: 4.25rem;
   font-size: .5625rem;
   font-weight: 700;
   letter-spacing: .09em;
   text-transform: uppercase;
   color: var(--ink-300);
 }
-.ficha-monto-valor {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 1rem;
-  font-weight: 500;
-  letter-spacing: -.03em;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+.ficha-campo-valor {
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--ink-700);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ficha-campo-valor[data-nivel="al_dia"]     { color: var(--al-dia); }
+.ficha-campo-valor[data-nivel="atraso1"],
+.ficha-campo-valor[data-nivel="atraso3"]    { color: var(--atraso); }
+.ficha-campo-valor[data-nivel="no_asistir"] { color: var(--critico); }
+
+/* En tarjetas angostas el rótulo se pone arriba del valor. */
+@container (max-width: 330px) {
+  .ficha-campo {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .125rem;
+  }
+  .ficha-campo-label { width: auto; }
 }
 
-.ficha-tira {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .375rem 1.125rem;
-  padding-top: .625rem;
-  border-top: 1px solid var(--border);
-}
-.ficha-dato { display: flex; align-items: baseline; gap: .375rem; }
-.ficha-dato-label {
-  font-size: .5625rem;
+/* Distintivo de beca: sello en la ficha, sello en el perfil. */
+.condicion {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .0625rem .375rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: .625rem;
   font-weight: 700;
-  letter-spacing: .08em;
+  letter-spacing: .04em;
   text-transform: uppercase;
-  color: var(--ink-300);
+  color: var(--ink-500);
+  white-space: nowrap;
 }
-.ficha-dato-valor {
-  font-family: var(--font-mono);
-  font-size: .75rem;
-  font-weight: 500;
-  color: var(--ink-700);
+.condicion.is-becado {
+  color: var(--iafe-primary);
+  border-color: var(--brand-200);
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(0, 51, 102, .06) 0 3px,
+    transparent 3px 7px
+  );
 }
-.ficha-dato-valor.is-pagada    { color: var(--al-dia); }
-.ficha-dato-valor.is-pendiente { color: var(--atraso); }
+.condicion.is-no-becado {
+  color: var(--ink-400);
+  border-color: var(--border);
+  border-style: dotted;
+}
 
 /* ============================================================================
    PERFIL DEL ESTUDIANTE (drawer)
@@ -613,15 +692,24 @@
   }
 }
 .perfil-ident { min-width: 0; }
+.perfil-nivel {
+  display: block;
+  font-size: .5625rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--iafe-primary);
+}
 .perfil-nombre {
   font-family: var(--font-display);
   font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: -.015em;
-  margin: 0;
+  margin: .1875rem 0 0;
   color: var(--text);
 }
-.perfil-meta { font-size: .75rem; color: var(--ink-400); margin: .125rem 0 .5rem; }
+.perfil-meta { font-size: .75rem; color: var(--ink-400); margin: .25rem 0 .5rem; }
+.perfil-sellos { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
 
 /* Sello: el estado de cobro, como sello en un expediente. */
 .sello {
@@ -1343,6 +1431,13 @@
 }
 .estudiante-selector:hover { border-color: var(--iafe-primary-light); }
 .estudiante-selector.is-selected { border-color: var(--iafe-primary); background: var(--brand-50); }
+.estudiante-selector-body {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  flex: 1;
+  min-width: 0;
+}
 .es-name { font-size: .8125rem; font-weight: 600; color: var(--text); }
 .es-meta { font-size: .6875rem; color: var(--ink-400); }
 .es-change { margin-left: auto; font-size: .6875rem; font-weight: 600; color: var(--iafe-primary); }

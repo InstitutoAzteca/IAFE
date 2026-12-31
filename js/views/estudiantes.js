@@ -9,7 +9,7 @@ import {
   notasDe, contarNotas, pagosDe, constanciasDe, urlWhatsApp, colorNivel,
 } from '../app.js';
 import { formatoMXN, formatoFecha, fechaRelativa, etiquetaMesAnio } from '../utils/fechas.js';
-import { estadoRealEstudiante, etiquetaNivel, etiquetaNivelCorta, umbralesMora } from '../services/estado.js';
+import { estadoRealEstudiante, etiquetaNivel, etiquetaEstadoCobro, etiquetaCondicion, umbralesMora } from '../services/estado.js';
 import { getAllPendientes } from '../services/pendientes.js';
 import {
   estudiantes as dbEstudiantes, notas as dbNotas,
@@ -19,6 +19,13 @@ import { openPaymentForm } from './pagos.js';
 
 // Filtros persistentes del módulo
 let _filtro = { busqueda: '', nivel: 'todos', dia: 'todos', estado: 'todos' };
+
+/** Etiquetas del filtro de estado (binario, como en la ficha). */
+const ETIQUETA_ESTADO = {
+  adeudo: 'Con adeudo',
+  sin_adeudo: 'Sin adeudos',
+  exento: 'Becados',
+};
 
 export function renderEstudiantes(root) {
   const u = umbralesMora(state.config);
@@ -55,7 +62,7 @@ export function renderEstudiantes(root) {
             <label class="label" for="f-busqueda">Buscar</label>
             <div class="relative">
               <input class="input pr-8" type="search" id="f-busqueda"
-                     placeholder="Buscar por nombre, teléfono o correo…" value="${escapeHTML(_filtro.busqueda)}" />
+                     placeholder="Buscar por nombre, teléfono o matrícula…" value="${escapeHTML(_filtro.busqueda)}" />
             </div>
           </div>
           <div>
@@ -81,10 +88,8 @@ export function renderEstudiantes(root) {
           <div class="flex items-center gap-2">
             <select class="select w-auto" id="f-estado" aria-label="Filtrar por estado">
               <option value="todos">Todos los estados</option>
-              <option value="al_dia" ${_filtro.estado === 'al_dia' ? 'selected' : ''}>Al día</option>
-              <option value="atraso1" ${_filtro.estado === 'atraso1' ? 'selected' : ''}>Atraso 1 día</option>
-              <option value="atraso3" ${_filtro.estado === 'atraso3' ? 'selected' : ''}>Atraso 3 días</option>
-              <option value="no_asistir" ${_filtro.estado === 'no_asistir' ? 'selected' : ''}>No podrá asistir</option>
+              <option value="adeudo" ${_filtro.estado === 'adeudo' ? 'selected' : ''}>Con adeudo</option>
+              <option value="sin_adeudo" ${_filtro.estado === 'sin_adeudo' ? 'selected' : ''}>Sin adeudos</option>
               <option value="exento" ${_filtro.estado === 'exento' ? 'selected' : ''}>Becados</option>
             </select>
             <button type="button" class="btn btn-secondary btn-sm" id="f-limpiar">Limpiar filtros</button>
@@ -99,7 +104,7 @@ export function renderEstudiantes(root) {
             ? `<strong>${lista.length}</strong> estudiantes en plantilla`
             : `Mostrando <strong>${filtrados.length}</strong> de <strong>${lista.length}</strong>`}
           <span class="ml-2 inline-flex items-center gap-2">
-            <span class="status"><span class="status-dot dot-success"></span>${lista.filter((e) => e._estado.nivel === 'al_dia').length} al día</span>
+            <span class="status"><span class="status-dot dot-success"></span>${lista.filter((e) => e._estado.nivel === 'al_dia').length} sin adeudos</span>
             <span class="status"><span class="status-dot dot-warning"></span>${lista.filter((e) => e._estado.nivel === 'atraso1' || e._estado.nivel === 'atraso3').length} con atraso</span>
             <span class="status"><span class="status-dot dot-danger"></span>${lista.filter((e) => e._estado.nivel === 'no_asistir').length} críticos</span>
           </span>
@@ -201,15 +206,35 @@ function aplicarFiltro(lista, filtro) {
         if (filtro.dia === '15-31' && d < 15) return false;
       }
 
-      if (filtro.estado !== 'todos' && e._estado.nivel !== filtro.estado) return false;
+      if (filtro.estado !== 'todos' && !coincideEstado(e, filtro.estado)) return false;
 
       if (q) {
-        const heno = `${e.nombre} ${e.telefono || ''} ${e.email || ''} ${e.matricula || ''}`.toLowerCase();
+        // El correo no se busca: ya no se muestra en la app (sigue en la base).
+        const heno = `${e.nombre} ${e.telefono || ''} ${e.matricula || ''}`.toLowerCase();
         if (!heno.includes(q)) return false;
       }
       return true;
     })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX'));
+}
+
+/**
+ * ¿El estudiante coincide con el filtro de estado?
+ *
+ * En pantalla el estado es binario (adeudo / sin adeudos); la severidad
+ * interna (atraso1, atraso3, no_asistir) se agrupa en "adeudo".
+ */
+function coincideEstado(e, filtro) {
+  switch (filtro) {
+    case 'adeudo':
+      return ['atraso1', 'atraso3', 'no_asistir'].includes(e._estado.nivel);
+    case 'sin_adeudo':
+      return e._estado.nivel === 'al_dia';
+    case 'exento':
+      return e._estado.nivel === 'exento';
+    default:
+      return true;
+  }
 }
 
 function pintarChips(ref) {
@@ -228,7 +253,7 @@ function pintarChips(ref) {
     chips.push(chip(`Día ${_filtro.dia}`, 'dia'));
   }
   if (_filtro.estado !== 'todos') {
-    chips.push(chip(escapeHTML(etiquetaNivel(_filtro.estado)), 'estado'));
+    chips.push(chip(escapeHTML(ETIQUETA_ESTADO[_filtro.estado] || _filtro.estado), 'estado'));
   }
 
   cont.innerHTML = chips.join('');
@@ -245,9 +270,9 @@ function chip(texto, clave) {
 // ============================================================================
 //  FICHA DEL ESTUDIANTE
 //
-//  La ficha se lee como un expediente: un lomo de color a la izquierda que
-//  dice el estado de un vistazo, el monto como dato principal y una tira de
-//  datos al pie.
+//  La ficha se lee como una hoja de expediente: encabezado con el nivel y el
+//  número de registro, la mensualidad como cifra principal y los datos como
+//  campos rotulados. El lomo de color dice el estado de un vistazo.
 // ============================================================================
 
 function tarjetaEstudiante(e) {
@@ -257,46 +282,46 @@ function tarjetaEstudiante(e) {
   const constancias = constanciasDe(e.id);
   const constancia = constancias[0] || null;
 
-  const meta = [
-    nivel?.nombre || 'Sin nivel',
-    e.matricula || null,
-  ].filter(Boolean).join(' · ');
-
   return `
     <article class="ficha" data-estudiante="${escapeHTML(e.id)}" role="button" tabindex="0"
              aria-label="Ver ficha de ${escapeHTML(e.nombre)}">
       <span class="ficha-spine" data-nivel="${escapeHTML(estado.nivel)}" aria-hidden="true"></span>
       <div class="ficha-body">
-        <div class="ficha-head">
-          <span class="ficha-avatar" style="--nivel-color:${colorNivel(nivel)};" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
+        <header class="ficha-cabecera">
           <div class="ficha-ident">
-            <div class="ficha-nombre">${escapeHTML(e.nombre)}</div>
-            <div class="ficha-meta">${escapeHTML(meta)}</div>
+            <span class="ficha-nivel">${escapeHTML(nivel?.nombre || 'Sin nivel')}</span>
+            <h3 class="ficha-nombre">${escapeHTML(e.nombre)}</h3>
+            ${e.matricula ? `<span class="ficha-expediente">${escapeHTML(e.matricula)}</span>` : ''}
           </div>
-          <div class="ficha-monto">
-            <span class="ficha-monto-label">Mensualidad</span>
-            <span class="ficha-monto-valor">${escapeHTML(formatoMXN(montoDe(e)))}</span>
+          <div class="ficha-cifra">
+            <span class="ficha-cifra-label">Mensualidad</span>
+            <span class="ficha-cifra-valor">${escapeHTML(formatoMXN(montoDe(e)))}</span>
           </div>
-        </div>
+        </header>
 
-        <div class="ficha-tira">
-          <div class="ficha-dato">
-            <span class="ficha-dato-label">Día</span>
-            <span class="ficha-dato-valor">${diaPagoDe(e)}</span>
+        <div class="ficha-campos">
+          <div class="ficha-campo">
+            <span class="ficha-campo-label">Estado</span>
+            <span class="ficha-campo-valor" data-nivel="${escapeHTML(estado.nivel)}"
+                  title="${escapeHTML(etiquetaNivel(estado.nivel))}">${escapeHTML(etiquetaEstadoCobro(estado.nivel))}</span>
           </div>
-          <div class="ficha-dato">
-            <span class="ficha-dato-label">Estado</span>
-            <span class="ficha-dato-valor" title="${escapeHTML(etiquetaNivel(estado.nivel))}">${escapeHTML(etiquetaNivelCorta(estado.nivel, estado.dias))}</span>
+          <div class="ficha-campo">
+            <span class="ficha-campo-label">Condición</span>
+            <span class="condicion ${e.exento ? 'is-becado' : 'is-no-becado'}">${escapeHTML(etiquetaCondicion(e))}</span>
           </div>
-          ${nNotas > 0 ? `
-            <div class="ficha-dato">
-              <span class="ficha-dato-label">Notas</span>
-              <span class="ficha-dato-valor">${nNotas}</span>
-            </div>` : ''}
+          <div class="ficha-campo">
+            <span class="ficha-campo-label">Día de pago</span>
+            <span class="ficha-campo-valor">${diaPagoDe(e)}</span>
+          </div>
           ${constancia ? `
-            <div class="ficha-dato">
-              <span class="ficha-dato-label">Constancia</span>
-              <span class="ficha-dato-valor ${constancia.estado === 'pagado' ? 'is-pagada' : 'is-pendiente'}">${constancia.estado === 'pagado' ? 'Pagada' : 'Pendiente'}</span>
+            <div class="ficha-campo">
+              <span class="ficha-campo-label">Constancia</span>
+              <span class="ficha-campo-valor" data-nivel="${constancia.estado === 'pagado' ? 'al_dia' : 'atraso1'}">${constancia.estado === 'pagado' ? 'Pagada' : 'Pendiente'}</span>
+            </div>` : ''}
+          ${nNotas > 0 ? `
+            <div class="ficha-campo">
+              <span class="ficha-campo-label">Notas</span>
+              <span class="ficha-campo-valor">${nNotas}</span>
             </div>` : ''}
         </div>
       </div>
@@ -327,11 +352,15 @@ export function abrirDrawerEstudiante(estudianteId) {
       <div class="perfil">
         <span class="perfil-avatar" style="--nivel-color:${colorNivel(nivel)};" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
         <div class="perfil-ident">
+          <span class="perfil-nivel">${escapeHTML(nivel?.nombre || 'Sin nivel')}</span>
           <h3 class="perfil-nombre">${escapeHTML(e.nombre)}</h3>
-          <p class="perfil-meta">${escapeHTML([nivel?.nombre || 'Sin nivel', e.matricula].filter(Boolean).join(' · '))}</p>
-          <span class="sello" data-nivel="${escapeHTML(est.nivel)}">
-            ${ICON.sello}<span>${escapeHTML(etiquetaNivelCorta(est.nivel, est.dias))}</span>
-          </span>
+          <p class="perfil-meta">${e.matricula ? `Matrícula ${escapeHTML(e.matricula)}` : 'Sin matrícula registrada'}</p>
+          <div class="perfil-sellos">
+            <span class="sello" data-nivel="${escapeHTML(est.nivel)}" title="${escapeHTML(etiquetaNivel(est.nivel))}">
+              ${ICON.sello}<span>${escapeHTML(etiquetaEstadoCobro(est.nivel))}</span>
+            </span>
+            <span class="condicion ${e.exento ? 'is-becado' : 'is-no-becado'}">${escapeHTML(etiquetaCondicion(e))}</span>
+          </div>
         </div>
       </div>
 
@@ -342,9 +371,8 @@ export function abrirDrawerEstudiante(estudianteId) {
           ${detalleRow('Día de pago', String(diaPagoDe(e)))}
           ${detalleRow('Nivel', nivel?.nombre || '—')}
           ${e.matricula ? detalleRow('Matrícula', e.matricula) : ''}
-          ${detalleRow('Correo', e.email || '—')}
           ${detalleRow('Teléfono', e.telefono || '—')}
-          ${e.exento ? detalleRow('Condición', 'Becado · exento de cobros') : ''}
+          ${detalleRow('Condición', e.exento ? 'Becado · exento de cobros' : 'No becado')}
         </div>
       </div>
 
@@ -698,7 +726,6 @@ export function abrirFormularioEstudiante(estudianteId = null) {
   const datos = {
     nombre: e?.nombre || '',
     telefono: e?.telefono || '',
-    email: e?.email || '',
     matricula: e?.matricula || '',
     nivel_id: e?.nivel_id || '',
     monto_override: e?.monto_override ?? null,
@@ -729,10 +756,6 @@ export function abrirFormularioEstudiante(estudianteId = null) {
               <input class="input" type="tel" id="e-telefono" value="${escapeHTML(datos.telefono)}" placeholder="55 1234 5678" maxlength="30" />
             </div>
             <div>
-              <label class="label" for="e-email">Correo</label>
-              <input class="input" type="email" id="e-email" value="${escapeHTML(datos.email)}" placeholder="correo@ejemplo.com" maxlength="120" />
-            </div>
-            <div class="form-grid-full">
               <label class="label" for="e-matricula">Matrícula</label>
               <input class="input" type="text" id="e-matricula" value="${escapeHTML(datos.matricula)}" placeholder="Opcional" maxlength="40" />
             </div>
@@ -900,12 +923,13 @@ export function abrirFormularioEstudiante(estudianteId = null) {
     const payload = {
       nombre,
       telefono: panel.querySelector('#e-telefono').value.trim() || null,
-      email: panel.querySelector('#e-email').value.trim() || null,
       matricula: panel.querySelector('#e-matricula').value.trim() || null,
       nivel_id: nivelId,
       monto_override: montoRaw === '' ? null : Number(montoRaw),
       dia_pago: diaRaw === '' ? null : Number(diaRaw),
       exento: panel.querySelector('#e-exento').checked,
+      // El correo no se edita aquí, pero tampoco se borra: la columna
+      // `email` se queda como está en la base de datos.
     };
 
     const btn = panel.querySelector('#btn-guardar-estudiante');

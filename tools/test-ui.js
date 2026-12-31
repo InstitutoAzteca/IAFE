@@ -120,6 +120,7 @@ try {
 
   const campos = await page.locator('#e-nombre, #e-monto, #e-dia-pago, #e-exento').count();
   check('Modal tiene los campos esperados', campos === 4, `campos=${campos}`);
+  check('El formulario no pide el correo', await page.locator('#e-email').count() === 0);
 
   // Preview en vivo
   await page.fill('#e-nombre', 'Prueba Automática');
@@ -158,6 +159,30 @@ try {
       textoConstancia?.includes('$250'), `texto="${textoConstancia?.slice(0, 60)}"`);
     check('Ya no existe la opción "Estudiante activo"',
       await page.locator('#e-activo').count() === 0);
+
+    // ---------- Estado y condición ----------
+    const perfilTexto = await page.textContent('.drawer-body').catch(() => '');
+    check('El perfil no muestra el correo', !/@/.test(perfilTexto), `texto="${perfilTexto?.slice(0, 80)}"`);
+    check('El perfil dice sólo Adeudo o Sin Adeudos',
+      /Sin Adeudos|Adeudo/.test(perfilTexto) && !/Atraso \d|No podrá asistir/.test(perfilTexto));
+    check('El perfil muestra la condición de beca',
+      /Becado|No becado/.test(perfilTexto));
+
+    const estados = await page.evaluate(() =>
+      [...document.querySelectorAll('#estudiantes-grid .ficha-campo-valor[data-nivel]')]
+        .map((el) => el.textContent.trim())
+        .filter((t) => t === 'Adeudo' || t === 'Sin Adeudos' || /Atraso|podrá/.test(t))
+    );
+    check('Las fichas sólo muestran Adeudo o Sin Adeudos',
+      estados.length > 0 && estados.every((t) => t === 'Adeudo' || t === 'Sin Adeudos'),
+      `estados=${JSON.stringify(estados.slice(0, 5))}`);
+
+    const condiciones = await page.evaluate(() =>
+      [...document.querySelectorAll('#estudiantes-grid .condicion')].map((el) => el.textContent.trim())
+    );
+    check('Cada ficha muestra Becado o No becado',
+      condiciones.length > 0 && condiciones.every((t) => t === 'Becado' || t === 'No becado'),
+      `condiciones=${JSON.stringify(condiciones.slice(0, 5))}`);
 
     // El mensaje de la constancia lleva el monto y los datos de pago.
     const mensajeConstancia = await page.evaluate(async () => {

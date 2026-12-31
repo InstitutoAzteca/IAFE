@@ -97,7 +97,7 @@ export function estadoRealEstudiante(estudiante, pagos, hoy = new Date(), opcion
   return { nivel: 'al_dia', dias: 0, pagado: true, diasHastaPago: 0 };
 }
 
-/** Etiqueta legible del nivel. */
+/** Etiqueta legible del nivel (detalle fino, para tooltips). */
 export function etiquetaNivel(nivel) {
   switch (nivel) {
     case 'al_dia':     return 'Al día';
@@ -109,16 +109,35 @@ export function etiquetaNivel(nivel) {
   }
 }
 
-/** Texto corto para badges compactos. */
-export function etiquetaNivelCorta(nivel, dias = 0) {
+/**
+ * Estado de cobro en la interfaz.
+ *
+ * En pantalla el admin sólo necesita saber dos cosas: si el estudiante debe
+ * o no debe. La severidad (1 día, 3 días, no podrá asistir) se conserva en el
+ * detalle, en el color del lomo y en el tono del mensaje, no en la etiqueta.
+ *
+ * @param {string} nivel  'al_dia' | 'atraso1' | 'atraso3' | 'no_asistir' | 'exento'
+ * @returns {'Adeudo'|'Sin Adeudos'}
+ */
+export function etiquetaEstadoCobro(nivel) {
   switch (nivel) {
-    case 'al_dia':     return 'Al día';
-    case 'atraso1':    return `Atraso · ${dias}d`;
-    case 'atraso3':    return `Atraso · ${dias}d`;
-    case 'no_asistir': return `No podrá asistir`;
-    case 'exento':     return 'Becado';
-    default:           return '—';
+    case 'atraso1':
+    case 'atraso3':
+    case 'no_asistir':
+      return 'Adeudo';
+    default:
+      return 'Sin Adeudos';
   }
+}
+
+/**
+ * Condición de beca.
+ *
+ * @param {Object} estudiante
+ * @returns {'Becado'|'No becado'}
+ */
+export function etiquetaCondicion(estudiante) {
+  return estudiante?.exento ? 'Becado' : 'No becado';
 }
 
 /** Clase CSS del punto de estado. */

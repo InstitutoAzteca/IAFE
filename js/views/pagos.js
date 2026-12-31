@@ -10,7 +10,7 @@ import {
   sumarMeses, nombreMes,
 } from '../utils/fechas.js';
 import { pagos as dbPagos, mensajeUsuario } from '../services/db.js';
-import { estadoRealEstudiante, etiquetaNivelCorta, umbralesMora } from '../services/estado.js';
+import { estadoRealEstudiante, etiquetaEstadoCobro, umbralesMora } from '../services/estado.js';
 import { getAllPendientes } from '../services/pendientes.js';
 import { aCSV, aPDF } from '../services/export.js';
 
@@ -275,7 +275,7 @@ function filaPago(p) {
           <span class="text-xs">${pagado ? 'Pagado' : 'Pendiente'}</span>
         </span>
         ${!pagado && p.estadoEstudiante && p.estadoEstudiante.nivel !== 'al_dia'
-          ? `<div class="text-[11px] text-ink-400 mt-0.5">${escapeHTML(etiquetaNivelCorta(p.estadoEstudiante.nivel, p.estadoEstudiante.dias))}</div>`
+          ? `<div class="text-[11px] text-ink-400 mt-0.5">${escapeHTML(etiquetaEstadoCobro(p.estadoEstudiante.nivel))}</div>`
           : ''}
       </td>
       <td class="hidden lg:table-cell text-xs text-ink-500 whitespace-nowrap">
@@ -394,7 +394,7 @@ export function openPaymentForm(pagoId = null, estudianteIdPre = null) {
           </div>
           <input type="hidden" id="p-estudiante" value="${escapeHTML(datos.estudiante_id)}" />
           <button type="button" class="estudiante-selector ${datos.estudiante_id ? 'is-selected' : ''}" id="p-picker">
-            <span id="p-picker-body">${HTMLpickerVacio()}</span>
+            <span class="estudiante-selector-body" id="p-picker-body">${HTMLpickerVacio()}</span>
             <span class="es-change">Cambiar</span>
           </button>
           <div id="p-lista" hidden>

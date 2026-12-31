@@ -11,7 +11,7 @@ const REST = `${BASE}/rest/v1`;
 
 const NIVELES = [
   { nombre: 'Secundaria',   monto: 750,  dia_pago: 15, color: '#C9A961', activo: true },
-  { nombre: 'Bachillerato', monto: 950,  dia_pago: 15, color: '#1E3A5F', activo: true },
+  { nombre: 'Bachillerato', monto: 950,  dia_pago: 15, color: '#7C3AED', activo: true },
   { nombre: 'Licenciatura',  monto: 1200, dia_pago: 15, color: '#003366', activo: true },
 ];
 const NOMBRES = [
