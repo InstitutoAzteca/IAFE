@@ -200,9 +200,11 @@ export async function refrescarVarias(...nombres) {
  * @param {string} nombre  tabla a observar
  * @param {Function} cb     se llama con el arreglo completo de filas
  * @param {Function} [onError]
- * @returns {Function} función para cancelar la suscripción
+ * @param {number} [intervaloMs]
+ * @param {boolean} [opcional]  tabla opcional: su error no se registra en
+ *                              consola (el que la usa decide qué hacer)
  */
-function suscribir(nombre, cb, onError, intervaloMs = 5000) {
+function suscribir(nombre, cb, onError, intervaloMs = 5000, opcional = false) {
   let vivo = true;
 
   const tick = async () => {
@@ -212,7 +214,7 @@ function suscribir(nombre, cb, onError, intervaloMs = 5000) {
       if (error) throw error;
       if (vivo) cb(data || []);
     } catch (e) {
-      console.error(`[db:${nombre}]`, e);
+      if (!opcional) console.error(`[db:${nombre}]`, e);
       onError?.(e);
     }
     if (vivo) setTimeout(tick, intervaloMs);
@@ -300,7 +302,15 @@ export const estudiantes = {
 export const constancias = {
   async all() {
     const { data, error } = await tabla('constancias').select('*').order('created_at', { ascending: false });
-    if (error) fallar(error, 'constancias.all');
+    if (error) {
+      // Tabla opcional: si todavía no se aplicó la migración, la app sigue
+      // funcionando (sólo sin constancias).
+      if (error.code === 'PGRST205') {
+        console.warn('[db:constancias] Falta la tabla cobranza_constancias. Aplica supabase/migrations/2026-01-constancias.sql.');
+        return [];
+      }
+      fallar(error, 'constancias.all');
+    }
     return data || [];
   },
   async add(datos) {
@@ -321,7 +331,7 @@ export const constancias = {
     refrescar('constancias');
   },
   subscribe(cb, onError) {
-    return suscribir('constancias', cb, onError);
+    return suscribir('constancias', cb, onError, 5000, true);
   },
 };
 
