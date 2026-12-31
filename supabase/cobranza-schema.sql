@@ -63,10 +63,13 @@ create table if not exists public.cobranza_estudiantes (
   exento           boolean not null default false,
   iafe_usuario_id  uuid,
   matricula        text,
-  activo           boolean not null default true,
   created_at       timestamptz default now(),
   updated_at       timestamptz default now()
 );
+
+-- La columna `activo` se retiró: la plantilla de estudiantes ya no distingue
+-- entre activos e inactivos. Se borra para no dejar datos que la app ignora.
+alter table public.cobranza_estudiantes drop column if exists activo;
 
 drop trigger if exists trg_cobranza_estudiantes_updated_at on public.cobranza_estudiantes;
 create trigger trg_cobranza_estudiantes_updated_at
@@ -98,6 +101,33 @@ create trigger trg_cobranza_pagos_updated_at
   for each row execute function public.cobranza_set_updated_at();
 
 -- ────────────────────────────────────────────────────────────────────────────
+--  TABLA: constancias  (cargos de constancia de estudios)
+--
+--  Va aparte de `cobranza_pagos` a propósito:
+--   - la mensualidad tiene una clave única por (estudiante, anio, mes); una
+--     constancia no compite con ella y se puede cobrar varias veces al año.
+--   - `cobranza_pagos` es la fuente de verdad del adeudo: si una constancia
+--     viviera ahí, apagaría el pendiente virtual del mes.
+-- ────────────────────────────────────────────────────────────────────────────
+create table if not exists public.cobranza_constancias (
+  id             uuid primary key default gen_random_uuid(),
+  estudiante_id  uuid not null references public.cobranza_estudiantes(id) on delete cascade,
+  monto          numeric(10,2) not null default 250 check (monto >= 0),
+  estado         text not null default 'pendiente' check (estado in ('pendiente','pagado')),
+  fecha_pago     date,
+  metodo         text check (metodo is null or metodo in ('transferencia','efectivo','otro')),
+  referencia     text,
+  notas          text,
+  created_at     timestamptz default now(),
+  updated_at     timestamptz default now()
+);
+
+drop trigger if exists trg_cobranza_constancias_updated_at on public.cobranza_constancias;
+create trigger trg_cobranza_constancias_updated_at
+  before update on public.cobranza_constancias
+  for each row execute function public.cobranza_set_updated_at();
+
+-- ────────────────────────────────────────────────────────────────────────────
 --  TABLA: notas  (una o varias por estudiante)
 -- ────────────────────────────────────────────────────────────────────────────
 create table if not exists public.cobranza_notas (
@@ -125,11 +155,12 @@ create trigger trg_cobranza_config_updated_at
 --  ÍNDICES
 -- ────────────────────────────────────────────────────────────────────────────
 create index if not exists idx_cobranza_estudiantes_nivel   on public.cobranza_estudiantes(nivel_id);
-create index if not exists idx_cobranza_estudiantes_activo  on public.cobranza_estudiantes(activo);
+drop index if exists idx_cobranza_estudiantes_activo;
 create index if not exists idx_cobranza_estudiantes_iafe    on public.cobranza_estudiantes(iafe_usuario_id);
 create index if not exists idx_cobranza_pagos_estudiante    on public.cobranza_pagos(estudiante_id);
 create index if not exists idx_cobranza_pagos_periodo       on public.cobranza_pagos(anio desc, mes desc);
 create index if not exists idx_cobranza_pagos_estado        on public.cobranza_pagos(estado);
+create index if not exists idx_cobranza_constancias_estudiante on public.cobranza_constancias(estudiante_id);
 create index if not exists idx_cobranza_notas_estudiante    on public.cobranza_notas(estudiante_id);
 create index if not exists idx_cobranza_notas_created       on public.cobranza_notas(created_at desc);
 
@@ -145,11 +176,12 @@ create index if not exists idx_cobranza_notas_created       on public.cobranza_n
 --  anon key va incrustada en el JavaScript del navegador, no es un secreto.
 --
 --  Para una app con login real: cambia `to anon` por `to authenticated`
---  en las 5 policies y activa Supabase Auth en index.html.
+--  en las 6 policies y activa Supabase Auth en index.html.
 -- ────────────────────────────────────────────────────────────────────────────
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
+grant select, insert, update, delete on public.cobranza_constancias to anon, authenticated;
 
 -- ────────────────────────────────────────────────────────────────────────────
 --  RLS
@@ -157,6 +189,7 @@ grant usage, select on all sequences in schema public to anon, authenticated;
 alter table public.cobranza_niveles     enable row level security;
 alter table public.cobranza_estudiantes enable row level security;
 alter table public.cobranza_pagos       enable row level security;
+alter table public.cobranza_constancias enable row level security;
 alter table public.cobranza_notas       enable row level security;
 alter table public.cobranza_config      enable row level security;
 
@@ -172,6 +205,11 @@ create policy "cobranza_estudiantes_all" on public.cobranza_estudiantes
 
 drop policy if exists "cobranza_pagos_all" on public.cobranza_pagos;
 create policy "cobranza_pagos_all" on public.cobranza_pagos
+  for all to anon
+  using (true) with check (true);
+
+drop policy if exists "cobranza_constancias_all" on public.cobranza_constancias;
+create policy "cobranza_constancias_all" on public.cobranza_constancias
   for all to anon
   using (true) with check (true);
 

@@ -11,7 +11,7 @@
 
 import { chromium } from 'playwright';
 
-const APP = 'http://localhost:8080/?mock=1';
+const APP = `${process.env.APP_URL || 'http://localhost:8080'}/?mock=1`;
 
 let ok = 0, fail = 0;
 const lineas = [];
@@ -149,6 +149,38 @@ try {
       document.querySelector('.drawer-body').getBoundingClientRect().height
     );
     check('Drawer con contenido visible', altoDrawer > 200, `alto=${Math.round(altoDrawer)}px`);
+
+    // ---------- Constancia de estudios ----------
+    check('El perfil ofrece la constancia de estudios',
+      await page.locator('#constancia-bloque').count() === 1);
+    const textoConstancia = await page.textContent('#constancia-bloque').catch(() => '');
+    check('El perfil muestra el monto de la constancia',
+      textoConstancia?.includes('$250'), `texto="${textoConstancia?.slice(0, 60)}"`);
+    check('Ya no existe la opción "Estudiante activo"',
+      await page.locator('#e-activo').count() === 0);
+
+    // El mensaje de la constancia lleva el monto y los datos de pago.
+    const mensajeConstancia = await page.evaluate(async () => {
+      const m = await import('/js/services/mensajes.js');
+      return m.renderMensajeConstancia({ nombre: 'Ana María Torres' }, { monto: 250 }, {}).text;
+    });
+    check('El mensaje de constancia incluye el monto', mensajeConstancia.includes('$250'));
+    check('El mensaje de constancia menciona la constancia de estudios',
+      mensajeConstancia.includes('Constancia de estudios'));
+    check('El mensaje de constancia incluye la CLABE', /CLABE/.test(mensajeConstancia));
+
+    // Cobrar la constancia
+    await page.click('#drawer-cobrar-constancia');
+    await page.waitForSelector('#form-constancia', { timeout: 8000 });
+    check('El modal de constancia abre', true);
+    const montoConstancia = await page.inputValue('#c-monto');
+    check('El modal de constancia trae el monto $250', montoConstancia === '250', `monto=${montoConstancia}`);
+    await page.fill('#c-fecha', '2026-12-15');
+    await page.click('#btn-guardar-constancia');
+    await page.waitForTimeout(1600);
+    check('El modal de constancia se cierra tras guardar',
+      await page.locator('#form-constancia').count() === 0);
+
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
   }
@@ -165,6 +197,24 @@ try {
   check('Modal de pago con altura correcta', altoModalPago > 200, `alto=${Math.round(altoModalPago)}px`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
+
+  // ---------- Errores de la base de datos: a la interfaz nunca llega el texto crudo ----------
+  const erroresDb = await page.evaluate(async () => {
+    const db = await import('/js/services/db.js');
+    return {
+      tabla: db.mensajeError({ code: 'PGRST205', message: "Could not find the table 'public.cobranza_pagos' in the schema cache" }),
+      duplicado: db.mensajeError({ code: '23505', message: 'duplicate key value violates unique constraint "uq_cobranza_pago_estudiante_mes"' }),
+      permiso: db.mensajeError({ code: '42501', message: 'permission denied for table cobranza_pagos' }),
+      desconocido: db.mensajeError({ code: 'XX000', message: 'something weird happened inside postgres' }),
+      respaldo: db.mensajeUsuario({ code: 'XX000', message: 'something weird happened inside postgres' }, 'No se pudo guardar.'),
+    };
+  });
+  check('El error de tabla ausente se explica en español', /migración/i.test(erroresDb.tabla));
+  check('El error de duplicado se explica en español', /ya existe|duplicad/i.test(erroresDb.duplicado));
+  check('El error de permisos se explica en español', /permiso/i.test(erroresDb.permiso));
+  check('Un error desconocido no muestra el texto de la BD',
+    !/postgres|something weird/i.test(erroresDb.desconocido), `texto="${erroresDb.desconocido}"`);
+  check('mensajeUsuario usa el texto de respaldo', erroresDb.respaldo === 'No se pudo guardar.');
 
   // ---------- Responsive (móvil) ----------
   const movil = await ctx.newPage();

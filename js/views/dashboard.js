@@ -14,7 +14,7 @@ export function renderDashboard(root) {
   const { anio, mes } = periodoActual();
   const hoy = new Date();
 
-  const estudiantes = state.estudiantes.filter((e) => e.activo !== false);
+  const estudiantes = state.estudiantes;
   const u = umbralesMora(state.config);
 
   // ---------- Cálculos ----------
@@ -121,7 +121,7 @@ export function renderDashboard(root) {
       </div>
 
       <!-- Distribución + Atención prioritaria -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <div class="card">
           <div class="card-pad pb-0 flex items-center justify-between gap-4">
             <div>

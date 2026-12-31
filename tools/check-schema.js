@@ -44,8 +44,9 @@ console.log('\nColumnas usadas por la app:', [...usadas].sort().join(', '));
 // Verificación por tabla
 const esperadas = {
   cobranza_niveles:     ['nombre', 'monto', 'dia_pago', 'activo', 'color'],
-  cobranza_estudiantes: ['nombre', 'telefono', 'email', 'nivel_id', 'monto_override', 'dia_pago', 'exento', 'iafe_usuario_id', 'matricula', 'activo'],
+  cobranza_estudiantes: ['nombre', 'telefono', 'email', 'nivel_id', 'monto_override', 'dia_pago', 'exento', 'iafe_usuario_id', 'matricula'],
   cobranza_pagos:       ['estudiante_id', 'anio', 'mes', 'monto', 'estado', 'fecha_pago', 'metodo', 'referencia', 'notas'],
+  cobranza_constancias: ['estudiante_id', 'monto', 'estado', 'fecha_pago', 'metodo', 'referencia', 'notas'],
   cobranza_notas:       ['estudiante_id', 'texto'],
   cobranza_config:      ['clave', 'valor'],
 };

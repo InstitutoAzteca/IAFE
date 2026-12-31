@@ -2,10 +2,10 @@
 // Configuración: datos bancarios, reglas de mora, importador desde IAFE y datos de la app.
 
 import {
-  state, toast, escapeHTML, ICON, guardarEnConfig,
+  state, toast, escapeHTML, ICON, guardarEnConfig, montoConstancia,
 } from '../app.js';
 import { datosBancarios, umbralesMora, CLABE_IMAGE_URL } from '../services/mensajes.js';
-import { leerEstudiantesIAFE, leerConfig, estudiantes as dbEstudiantes } from '../services/db.js';
+import { leerEstudiantesIAFE, leerConfig, estudiantes as dbEstudiantes, mensajeUsuario } from '../services/db.js';
 
 export function renderConfiguracion(root) {
   const banco = datosBancarios(state.config);
@@ -113,6 +113,32 @@ export function renderConfiguracion(root) {
         </div>
       </div>
 
+      <!-- Constancia de estudios -->
+      <div class="card">
+        <div class="card-pad pb-0">
+          <p class="section-eyebrow">Trámite</p>
+          <h2 class="text-lg font-bold tracking-tight">Constancia de estudios</h2>
+          <p class="text-xs text-ink-400 mt-1">Cargo aparte de la mensualidad. Se cobra desde la ficha de cada estudiante.</p>
+        </div>
+        <div class="card-pad">
+          <form class="form-stack" id="form-constancia">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="label" for="k-monto-constancia">Costo de la constancia</label>
+                <div class="amount-field">
+                  <span class="amount-prefix">$</span>
+                  <input class="amount-input" type="number" id="k-monto-constancia" min="0" step="1" value="${montoConstancia()}" />
+                </div>
+                <p class="form-hint">Es lo que aparece en el mensaje de pago.</p>
+              </div>
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" class="btn btn-accent">${ICON.checkCircle} Guardar monto</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <!-- Importar desde IAFE -->
       <div class="card">
         <div class="card-pad pb-0">
@@ -136,7 +162,7 @@ export function renderConfiguracion(root) {
           <h2 class="text-lg font-bold tracking-tight">Estado de los datos</h2>
         </div>
         <div class="card-pad">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 text-center">
             <div>
               <div class="section-eyebrow">Niveles</div>
               <div class="text-xl font-bold tabular">${state.niveles.length}</div>
@@ -148,6 +174,10 @@ export function renderConfiguracion(root) {
             <div>
               <div class="section-eyebrow">Pagos</div>
               <div class="text-xl font-bold tabular">${state.pagos.length}</div>
+            </div>
+            <div>
+              <div class="section-eyebrow">Constancias</div>
+              <div class="text-xl font-bold tabular">${state.constancias.length}</div>
             </div>
             <div>
               <div class="section-eyebrow">Notas</div>
@@ -173,7 +203,7 @@ export function renderConfiguracion(root) {
       });
       toast('Datos bancarios guardados', 'success');
     } catch (ex) {
-      toast(ex.message || 'No se pudo guardar', 'error');
+      toast(mensajeUsuario(ex, 'No se pudieron guardar los datos bancarios'), 'error');
     }
   });
 
@@ -191,7 +221,23 @@ export function renderConfiguracion(root) {
       });
       toast('Reglas de mora guardadas', 'success');
     } catch (ex) {
-      toast(ex.message || 'No se pudo guardar', 'error');
+      toast(mensajeUsuario(ex, 'No se pudieron guardar las reglas de mora'), 'error');
+    }
+  });
+
+  // ---- Costo de la constancia ----
+  ref.querySelector('#form-constancia')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const monto = Number(ref.querySelector('#k-monto-constancia').value);
+    if (!Number.isFinite(monto) || monto < 0) {
+      toast('El monto debe ser un número válido', 'error');
+      return;
+    }
+    try {
+      await guardarEnConfig('constancia', { monto });
+      toast('Costo de la constancia guardado', 'success');
+    } catch (ex) {
+      toast(mensajeUsuario(ex, 'No se pudo guardar el costo de la constancia'), 'error');
     }
   });
 
@@ -205,7 +251,7 @@ export function renderConfiguracion(root) {
       toast('Configuración recargada', 'success');
       renderConfiguracion(ref);
     } catch (ex) {
-      toast(ex.message || 'No se pudo recargar', 'error');
+      toast(mensajeUsuario(ex, 'No se pudo recargar la configuración'), 'error');
     }
   });
 }
@@ -226,14 +272,20 @@ async function abrirImportador(ref) {
   try {
     remotos = await leerEstudiantesIAFE();
   } catch (e) {
+    // El error trae el SQL exacto que hay que aplicar (si falta la tabla)
+    // o el ajuste de schemas (si no está expuesta).
+    const sql = e.sql || `ALTER ROLE authenticator
+  SET pgrst.db_schemas = 'public,iafe,cobranza';`;
+    const titulo = e.sql
+      ? 'Falta la tabla de estudiantes de IAFE'
+      : 'No se pudo leer IAFE';
     cont.innerHTML = `
       <div class="p-4 rounded-lg border border-l-4" style="border-color:var(--danger); background:var(--danger-light);">
-        <p class="text-sm font-semibold text-danger mb-2">No se pudo leer IAFE</p>
+        <p class="text-sm font-semibold text-danger mb-2">${titulo}</p>
         <p class="text-xs text-ink-700 mb-3">${escapeHTML(e.message)}</p>
         <div class="p-3 rounded bg-white border border-zinc-200 overflow-x-auto">
           <p class="text-[11px] font-semibold text-ink-600 mb-1">Aplica esto en el SQL Editor de Supabase:</p>
-          <code class="text-[11px] font-mono whitespace-pre">ALTER ROLE authenticator
-  SET pgrst.db_schemas = 'public,iafe,cobranza';</code>
+          <code class="text-[11px] font-mono whitespace-pre">${escapeHTML(sql)}</code>
         </div>
         <p class="text-[11px] text-ink-500 mt-2">Después recarga la página y vuelve a intentar.</p>
       </div>`;
@@ -322,12 +374,11 @@ async function abrirImportador(ref) {
           email: r.email || null,
           nivel_id: nivel?.id || null,
           exento: false,
-          activo: true,
           iafe_usuario_id: r.id,
         });
         ok++;
       } catch (e) {
-        fallidos.push(`${r.nombre}: ${e.message}`);
+        fallidos.push(`${r.nombre}: ${mensajeUsuario(e, 'No se pudo importar')}`);
       }
     }
 

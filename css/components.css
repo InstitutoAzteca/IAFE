@@ -189,6 +189,14 @@
 }
 .btn-danger:hover:not(:disabled) { background: #B91C1C; }
 
+/* Acento de documento: sólo para la constancia de estudios. */
+.btn-accent {
+  background: var(--iafe-oro);
+  color: var(--iafe-oro-texto);
+  border-color: var(--iafe-oro);
+}
+.btn-accent:hover:not(:disabled) { background: var(--iafe-oro-oscuro); border-color: var(--iafe-oro-oscuro); color: #fff; }
+
 .btn-sm { height: 32px; padding: 0 .625rem; font-size: .75rem; }
 
 .icon-btn {
@@ -439,97 +447,330 @@
   user-select: none;
 }
 .size-sm { width: 28px; height: 28px; font-size: .6875rem; }
-.size-md { width: 36px; height: 36px; font-size: .8125rem; }
 .size-lg { width: 44px; height: 44px; font-size: .9375rem; }
-.size-xl { width: 56px; height: 56px; font-size: 1.125rem; }
 
 /* ============================================================================
-   TARJETA DE ESTUDIANTE
+   FICHA DEL ESTUDIANTE
+   ----------------------------------------------------------------------------
+   La plantilla se lee como un archivero de expedientes: cada ficha tiene un
+   lomo de color a la izquierda que dice el estado de un vistazo, el monto
+   como dato principal y una tira de datos al pie.
    ========================================================================== */
 
-.estudiante-card {
+.ficha {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: .75rem;
-  padding: 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--sh-card);
+  overflow: hidden;
   cursor: pointer;
-  text-align: left;
-  width: 100%;
-  font-family: inherit;
   transition: box-shadow var(--t-base), border-color var(--t-base), transform var(--t-base);
 }
-.estudiante-card:hover {
+.ficha:hover {
   box-shadow: var(--sh-card-hover);
   border-color: var(--gray-300);
   transform: translateY(-1px);
 }
-.estudiante-head { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.estudiante-nombre {
-  font-size: .875rem;
+.ficha:focus-visible {
+  outline: 2px solid var(--iafe-primary);
+  outline-offset: 2px;
+}
+
+/* Lomo: el color del estado de cobro. */
+.ficha-spine {
+  width: 5px;
+  flex-shrink: 0;
+  background: var(--gray-200);
+}
+.ficha-spine[data-nivel="al_dia"]     { background: var(--al-dia); }
+.ficha-spine[data-nivel="atraso1"]    { background: var(--atraso); }
+.ficha-spine[data-nivel="atraso3"]    { background: var(--atraso); }
+.ficha-spine[data-nivel="no_asistir"] { background: var(--critico); }
+.ficha-spine[data-nivel="exento"]     { background: var(--becado); }
+
+.ficha-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: .875rem 1rem .75rem;
+}
+.ficha-head { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+
+.ficha-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  background: var(--nivel-color, var(--gray-300));
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: .02em;
+  user-select: none;
+}
+@supports (background: color-mix(in srgb, red 10%, white)) {
+  .ficha-avatar {
+    background: color-mix(in srgb, var(--nivel-color, #6B7280) 13%, #FFFFFF);
+    color: color-mix(in srgb, var(--nivel-color, #6B7280) 88%, #000000);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nivel-color, #6B7280) 26%, #FFFFFF);
+  }
+}
+
+.ficha-ident { flex: 1; min-width: 0; }
+.ficha-nombre {
+  font-family: var(--font-display);
+  font-size: .9375rem;
   font-weight: 600;
+  letter-spacing: -.01em;
   color: var(--text);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.estudiante-meta { font-size: .6875rem; color: var(--ink-400); }
-.estudiante-foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: .75rem;
-  padding-top: .625rem;
-  border-top: 1px solid var(--border);
-}
-.estudiante-dato-label {
-  font-size: .625rem;
-  font-weight: 600;
-  letter-spacing: .06em;
+.ficha-meta { font-size: .6875rem; color: var(--ink-400); margin-top: .0625rem; }
+
+.ficha-monto { text-align: right; flex-shrink: 0; }
+.ficha-monto-label {
+  display: block;
+  font-size: .5625rem;
+  font-weight: 700;
+  letter-spacing: .09em;
   text-transform: uppercase;
   color: var(--ink-300);
 }
-.estudiante-dato-valor {
-  font-size: .8125rem;
-  font-weight: 600;
-  color: var(--ink-700);
-}
-.estudiante-monto {
-  font-size: .9375rem;
-  font-weight: 700;
+.ficha-monto-valor {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -.03em;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
-.notes-indicator {
+.ficha-tira {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem 1.125rem;
+  padding-top: .625rem;
+  border-top: 1px solid var(--border);
+}
+.ficha-dato { display: flex; align-items: baseline; gap: .375rem; }
+.ficha-dato-label {
+  font-size: .5625rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-300);
+}
+.ficha-dato-valor {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--ink-700);
+}
+.ficha-dato-valor.is-pagada    { color: var(--al-dia); }
+.ficha-dato-valor.is-pendiente { color: var(--atraso); }
+
+/* ============================================================================
+   PERFIL DEL ESTUDIANTE (drawer)
+   ========================================================================== */
+
+.perfil {
+  display: flex;
+  align-items: flex-start;
+  gap: .875rem;
+  padding-bottom: 1.125rem;
+  margin-bottom: 1.375rem;
+  border-bottom: 1px solid var(--border);
+}
+.perfil-avatar {
   display: inline-flex;
   align-items: center;
-  gap: .25rem;
-  padding: .0625rem .375rem;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  background: var(--nivel-color, var(--gray-300));
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  user-select: none;
+}
+@supports (background: color-mix(in srgb, red 10%, white)) {
+  .perfil-avatar {
+    background: color-mix(in srgb, var(--nivel-color, #6B7280) 13%, #FFFFFF);
+    color: color-mix(in srgb, var(--nivel-color, #6B7280) 88%, #000000);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nivel-color, #6B7280) 26%, #FFFFFF);
+  }
+}
+.perfil-ident { min-width: 0; }
+.perfil-nombre {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -.015em;
+  margin: 0;
+  color: var(--text);
+}
+.perfil-meta { font-size: .75rem; color: var(--ink-400); margin: .125rem 0 .5rem; }
+
+/* Sello: el estado de cobro, como sello en un expediente. */
+.sello {
+  display: inline-flex;
+  align-items: center;
+  gap: .3125rem;
+  padding: .1875rem .5rem;
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
-  background: var(--gray-100);
-  color: var(--ink-500);
+  background: var(--surface);
   font-size: .625rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--ink-600);
+}
+.sello[data-nivel="al_dia"]     { color: var(--al-dia);   border-color: var(--al-dia);   background: var(--al-dia-luz); }
+.sello[data-nivel="atraso1"],
+.sello[data-nivel="atraso3"]    { color: var(--atraso);   border-color: var(--atraso);   background: var(--atraso-luz); }
+.sello[data-nivel="no_asistir"] { color: var(--critico);  border-color: var(--critico);  background: var(--critico-luz); }
+.sello[data-nivel="exento"]     { color: var(--becado);   border-color: var(--gray-300); background: var(--becado-luz); }
+
+.perfil-bloque { margin-bottom: 1.5rem; }
+.perfil-bloque:last-child { margin-bottom: 0; }
+.perfil-acciones { display: flex; gap: .5rem; }
+
+.detail-list { display: flex; flex-direction: column; }
+.detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .5rem 0;
+  border-bottom: 1px solid var(--gray-100);
+}
+.detail-row:last-child { border-bottom: none; }
+.detail-label {
+  font-size: .6875rem;
   font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--ink-400);
+  flex-shrink: 0;
+}
+.detail-value {
+  font-family: var(--font-mono);
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--ink-700);
+  text-align: right;
+  word-break: break-word;
 }
 
 /* ============================================================================
-   NOTAS
+   CONSTANCIA DE ESTUDIOS
    ========================================================================== */
 
-.notes-list { display: flex; flex-direction: column; gap: .5rem; }
+.constancia {
+  padding: .875rem 1rem;
+  background: var(--iafe-oro-claro);
+  border: 1px solid var(--iafe-oro-linea);
+  border-left: 3px solid var(--iafe-oro);
+  border-radius: var(--r-md);
+}
+.constancia-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.constancia-titulo {
+  font-family: var(--font-display);
+  font-size: .875rem;
+  font-weight: 700;
+  color: var(--iafe-oro-texto);
+}
+.constancia-precio {
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  font-weight: 500;
+  letter-spacing: -.03em;
+  color: var(--iafe-oro-texto);
+  margin-top: .125rem;
+}
+.constancia-nota {
+  font-size: .6875rem;
+  line-height: 1.45;
+  color: #7A6234;
+  margin: .5rem 0 .75rem;
+}
+.constancia-acciones { display: flex; flex-wrap: wrap; gap: .5rem; }
+.constancia-estado {
+  flex-shrink: 0;
+  padding: .1875rem .5rem;
+  border: 1px solid var(--iafe-oro-linea);
+  border-radius: var(--r-full);
+  background: #fff;
+  font-size: .5625rem;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+.constancia-estado.is-pagada    { color: var(--al-dia); border-color: var(--al-dia); }
+.constancia-estado.is-pendiente { color: var(--atraso); border-color: var(--atraso); }
+.constancia-historial {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  margin-top: .875rem;
+  padding-top: .625rem;
+  border-top: 1px dashed var(--iafe-oro-linea);
+}
+.constancia-fila { display: flex; align-items: center; gap: .625rem; }
+.constancia-precio-caja {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  padding: .875rem 1rem;
+  background: var(--iafe-oro-claro);
+  border: 1px solid var(--iafe-oro-linea);
+  border-left: 3px solid var(--iafe-oro);
+  border-radius: var(--r-md);
+}
+.constancia-precio-grande {
+  font-family: var(--font-mono);
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -.03em;
+  color: var(--iafe-oro-texto);
+}
+.constancia-precio-nota { font-size: .6875rem; color: #7A6234; }
+
+/* ============================================================================
+   NOTAS
+   ----------------------------------------------------------------------------
+   Filas con filete, no cajas: dentro del expediente una nota es una línea
+   del registro, no una tarjeta dentro de otra tarjeta.
+   ========================================================================== */
+
+.notes-list { display: flex; flex-direction: column; }
 .note-item {
   display: flex;
   align-items: flex-start;
   gap: .625rem;
-  padding: .625rem .75rem;
-  background: var(--gray-50);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  padding: .5625rem 0;
+  border-bottom: 1px solid var(--gray-100);
 }
+.note-item:last-child { border-bottom: none; }
 .note-text {
   flex: 1;
   font-size: .75rem;
@@ -797,33 +1038,21 @@
 .donut-seg { transition: opacity var(--t-fast); cursor: pointer; }
 
 /* ============================================================================
-   DETALLE (drawer)
+   DETALLE TÉCNICO (pantalla de error)
    ========================================================================== */
 
-.detail-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: .5rem 0;
-  border-bottom: 1px solid var(--gray-100);
-}
-.detail-row:last-child { border-bottom: none; }
-.detail-label {
+.detalle-tecnico { margin-top: .5rem; }
+.detalle-tecnico summary {
   font-size: .6875rem;
   font-weight: 600;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-  color: var(--ink-400);
-  flex-shrink: 0;
+  color: var(--ink-500);
+  cursor: pointer;
+  list-style: none;
 }
-.detail-value {
-  font-size: .8125rem;
-  font-weight: 600;
-  color: var(--ink-700);
-  text-align: right;
-  word-break: break-word;
-}
+.detalle-tecnico summary::-webkit-details-marker { display: none; }
+.detalle-tecnico summary::before { content: '▸ '; }
+.detalle-tecnico[open] summary::before { content: '▾ '; }
+.detalle-tecnico > p { margin-top: .5rem; }
 
 /* ============================================================================
    MODAL
@@ -861,9 +1090,11 @@
   animation: pop-in var(--t-base);
   overflow: hidden;
 }
-.modal-panel.size-sm { max-width: 420px; }
-.modal-panel.size-lg { max-width: 720px; }
-.modal-panel.size-xl { max-width: 960px; }
+/* El tamaño del modal se nombra `modal-*` (y no `size-*`) para no chocar con
+   los tamaños del avatar, que también se usan como clase suelta. */
+.modal-panel.modal-sm { max-width: 420px; }
+.modal-panel.modal-lg { max-width: 720px; }
+.modal-panel.modal-xl { max-width: 960px; }
 
 @keyframes pop-in {
   from { opacity: 0; transform: scale(.97) translateY(6px); }
@@ -942,7 +1173,12 @@
   border-bottom: 1px solid var(--border);
 }
 .drawer-title { font-size: 1rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
-.drawer-body { flex: 1 1 auto; overflow-y: auto; padding: 1.25rem 1.5rem; min-height: 0; }
+.drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem 1.75rem;
+  min-height: 0;
+}
 .drawer-footer {
   display: flex;
   flex-direction: column;
@@ -1062,7 +1298,7 @@
 .cat-card-name { font-size: .8125rem; font-weight: 600; color: var(--text); }
 .cat-card-amt  { font-size: .75rem; color: var(--ink-400); font-variant-numeric: tabular-nums; }
 
-.player-list {
+.estudiante-lista {
   display: flex;
   flex-direction: column;
   max-height: 300px;
@@ -1070,7 +1306,7 @@
   border: 1px solid var(--border);
   border-radius: var(--r-md);
 }
-.player-list-item {
+.estudiante-lista-item {
   display: flex;
   align-items: center;
   gap: .625rem;
@@ -1084,15 +1320,15 @@
   font-family: inherit;
   transition: background var(--t-fast);
 }
-.player-list-item:last-child { border-bottom: none; }
-.player-list-item:hover { background: var(--gray-50); }
-.player-list-item.is-selected { background: var(--brand-50); }
-.pli-name { font-size: .8125rem; font-weight: 600; color: var(--text); }
-.pli-meta { font-size: .6875rem; color: var(--ink-400); }
-.pli-amt  { margin-left: auto; font-size: .8125rem; font-weight: 700; color: var(--ink-700); font-variant-numeric: tabular-nums; }
-.player-list-empty { padding: 1.25rem; text-align: center; font-size: .75rem; color: var(--ink-400); }
+.estudiante-lista-item:last-child { border-bottom: none; }
+.estudiante-lista-item:hover { background: var(--gray-50); }
+.estudiante-lista-item.is-selected { background: var(--brand-50); }
+.eli-name { font-size: .8125rem; font-weight: 600; color: var(--text); }
+.eli-meta { font-size: .6875rem; color: var(--ink-400); }
+.eli-monto { margin-left: auto; font-size: .8125rem; font-weight: 700; color: var(--ink-700); font-variant-numeric: tabular-nums; }
+.estudiante-lista-vacia { padding: 1.25rem; text-align: center; font-size: .75rem; color: var(--ink-400); }
 
-.player-picker {
+.estudiante-selector {
   display: flex;
   align-items: center;
   gap: .625rem;
@@ -1105,11 +1341,11 @@
   text-align: left;
   font-family: inherit;
 }
-.player-picker:hover { border-color: var(--iafe-primary-light); }
-.player-picker.is-selected { border-color: var(--iafe-primary); background: var(--brand-50); }
-.pp-name { font-size: .8125rem; font-weight: 600; color: var(--text); }
-.pp-meta { font-size: .6875rem; color: var(--ink-400); }
-.pp-change { margin-left: auto; font-size: .6875rem; font-weight: 600; color: var(--iafe-primary); }
+.estudiante-selector:hover { border-color: var(--iafe-primary-light); }
+.estudiante-selector.is-selected { border-color: var(--iafe-primary); background: var(--brand-50); }
+.es-name { font-size: .8125rem; font-weight: 600; color: var(--text); }
+.es-meta { font-size: .6875rem; color: var(--ink-400); }
+.es-change { margin-left: auto; font-size: .6875rem; font-weight: 600; color: var(--iafe-primary); }
 
 /* ============================================================================
    CHIPS DE DÍA / PERÍODO

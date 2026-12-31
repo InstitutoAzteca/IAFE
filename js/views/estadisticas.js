@@ -60,13 +60,13 @@ export function renderEstadisticas(root) {
             <p class="section-eyebrow">Período seleccionado</p>
             <h2 class="text-xl font-bold tracking-tight">${escapeHTML(etiquetaPeriodo())}</h2>
           </div>
-          <p class="text-xs text-ink-400">${state.estudiantes.filter((e) => e.activo !== false).length} estudiantes activos</p>
+          <p class="text-xs text-ink-400">${state.estudiantes.length} estudiantes en plantilla</p>
         </div>
         <div class="kpi-grid mt-4 border-t border-zinc-200">
           ${statBlock('Recaudado', formatoMXN(stats.recaudado), `${stats.pct}% del esperado`, deltaInfo(stats.recaudado, anterior.recaudado, false, false), stats.pct >= 70 ? 'success' : 'warning')}
           ${statBlock('Pendiente', formatoMXN(stats.pendiente), `${stats.pendientes} pagos sin completar`, deltaInfo(stats.pendiente, anterior.pendiente, false, true), stats.pendiente > 0 ? 'warning' : 'success')}
-          ${statBlock('% Cobrado', `${stats.pct}%`, `${stats.cobrados} de ${stats.jugadores} estudiantes con pago`, deltaInfo(stats.pct, anterior.pct, true, false), stats.pct >= 70 ? 'success' : stats.pct >= 40 ? 'warning' : 'danger')}
-          ${statBlock('Esperado', formatoMXN(stats.esperado), `${stats.jugadores} estudiantes × ${stats.meses} mes${stats.meses > 1 ? 'es' : ''}`, null, 'info')}
+          ${statBlock('% Cobrado', `${stats.pct}%`, `${stats.cobrados} de ${stats.estudiantes} estudiantes con pago`, deltaInfo(stats.pct, anterior.pct, true, false), stats.pct >= 70 ? 'success' : stats.pct >= 40 ? 'warning' : 'danger')}
+          ${statBlock('Esperado', formatoMXN(stats.esperado), `${stats.estudiantes} estudiantes × ${stats.meses} mes${stats.meses > 1 ? 'es' : ''}`, null, 'info')}
         </div>
       </div>
 
@@ -206,8 +206,9 @@ function pagosDelPeriodo() {
   });
 }
 
+/** Estudiantes que generan cobro (los becados no). */
 function estudiantesActivos() {
-  return state.estudiantes.filter((e) => e.activo !== false && !e.exento);
+  return state.estudiantes.filter((e) => !e.exento);
 }
 
 function calcularStats() {
@@ -307,7 +308,7 @@ function calcularStats() {
     pct: esperado > 0 ? Math.round((recaudado / esperado) * 100) : 0,
     cobrados,
     pendientes,
-    jugadores: activos.length,
+    estudiantes: activos.length,
     meses,
     porNivel,
     porMes,
@@ -543,7 +544,7 @@ function graficoLineas() {
 }
 
 function estudiantesActivosSafe() {
-  return state.estudiantes.filter((e) => e.activo !== false && !e.exento);
+  return state.estudiantes.filter((e) => !e.exento);
 }
 
 function graficoDonut(porNivel) {

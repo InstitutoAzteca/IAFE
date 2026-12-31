@@ -15,9 +15,16 @@
 |---|---|
 | Proyecto Supabase `vqnmpuwfkegwpferheid` | ✅ Migración aplicada |
 | Tablas `public.cobranza_*` (5) | ✅ Creadas con índices, RLS y policies |
+| Tabla `public.cobranza_constancias` | ⏳ **Pendiente**: aplica `supabase/migrations/2026-01-constancias.sql` |
 | Permisos `GRANT` al rol `anon` | ✅ Aplicados |
 | Datos de ejemplo (3 niveles, 24 estudiantes, 176 pagos) | ✅ Cargados |
 | Tabla `iafe_usuarios` (origen del importador) | ⚠️ No existe en este proyecto |
+
+> **Para usar el módulo de constancias** tienes que aplicar la migración
+> `supabase/migrations/2026-01-constancias.sql` en el SQL Editor de Supabase
+> (crea la tabla `cobranza_constancias` y retira la columna `activo` de los
+> estudiantes). Mientras no lo hagas, el resto de la app sigue funcionando:
+> la tabla de constancias es opcional.
 
 Las tablas viven en el **schema `public`** (no en uno propio) porque en Supabase
 gestionado `ALTER ROLE ... SET pgrst.db_schemas` no recarga el cache de
@@ -33,14 +40,17 @@ PostgREST sin reiniciar el servicio. Con `public` funciona al instante.
 
 - 📊 **Dashboard** con KPIs del período, distribución de estudiantes y cobranza por nivel.
 - 👥 **Estudiantes**: alta, edición, baja, búsqueda y filtros por nivel / día de pago / estado.
-- 💰 **Pagos mensuales**: registro con método, referencia y notas;atable con filtros y exportación.
-- 📈 **Estadísticas**: tendencia mensual, evolución del % cobrado, desglose por nivel y histórico.
+- 💰 **Pagos mensuales**: registro con método, referencia y notas; tabla con filtros y exportación.
+- 📜 **Constancia de estudios**: cargo aparte de la mensualidad ($250 MXN), con su propio
+  mensaje de pago (texto o texto + imagen CLABE) y su historial por estudiante.
+- 📈 **Estadísticas**: tendencia mensual, evolución del % cobrado, desglose por nivel e histórico.
 - 📨 **Mensajes de cobro** con 5 niveles escalonados, copia de texto y de texto + imagen CLABE.
 - 🗂️ **Niveles** (programas) configurables: nombre, mensualidad, día de pago y color.
 - 🏦 **Datos bancarios** editables, que se incrustan en los mensajes.
 - 🔗 **Importador desde IAFE** (`iafe.usuarios`) con deduplicación.
 - 📤 **Exportación** a CSV y PDF (jsPDF + AutoTable).
 - 📱 **Responsive** y accesible (navegación por teclado, foco atrapado en modales).
+- 🇲🇽 Todo el texto en **español de México** (`lang="es-MX"`), sin mensajes crudos de la base de datos.
 
 ---
 
@@ -109,16 +119,18 @@ y contra la API:
 | Suite | Qué verifica | Total |
 |---|---|---|
 | `test:checks` | Sintaxis de los 14 módulos + imports + imports muertos + coherencia SQL↔app | 14 + checks |
-| `test:api` | CRUD de las 5 tablas, constraints, cascadas, filtros, KPIs | 34 |
+| `test:api` | CRUD de las 6 tablas, constraints, cascadas, filtros, KPIs | 42 |
 | `test:logica` | Fechas, días de mora, estados, pendientes virtuales, clasificación | 31 |
-| `test:ui` | Las 6 vistas, modales, drawer, responsive, sin errores JS | 29 |
+| `test:ui` | Las 6 vistas, modales, drawer, constancias, errores en español, responsive | 43 |
 | `test:flujo` | Crear → pagar → editar → eliminar (con escritura real) | 13 |
-| `test:tooltip` | Los 4 tipos de tooltip de gráficas | 10 |
+| `test:tooltip` | Los 4 tipos de tooltip de gráficas | 10–11 |
 | `test:real` | La app contra la BD real de Supabase (lectura y escritura) | 14 |
-| `test:error` | La pantalla de error de conexión y su diagnóstico | 8 |
+| `test:error` | La pantalla de error de conexión y su diagnóstico (simulado) | 9 |
 | `test:produccion` | El sitio desplegado en GitHub Pages | 11 |
 
-> **Total: 165 pruebas** (117 locales + 48 contra infra real).
+> Las pruebas de UI y de API usan el backend local (`:8081`). Si el puerto 8080
+> está ocupado, arranca el servidor en otro: `node server.js 8090` y define
+> `APP_URL=http://localhost:8090`.
 
 ```bash
 npm run mock        # en una terminal
@@ -147,9 +159,19 @@ En el **SQL Editor** del proyecto `vqnmpuwfkegwpferheid`, pega y ejecuta:
 supabase/cobranza-schema.sql
 ```
 
-Crea 5 tablas (`cobranza_niveles`, `cobranza_estudiantes`, `cobranza_pagos`,
-`cobranza_notas`, `cobranza_config`) en el schema `public`, con índices,
-triggers de `updated_at`, RLS, las policies y los `GRANT` al rol `anon`.
+Crea 6 tablas (`cobranza_niveles`, `cobranza_estudiantes`, `cobranza_pagos`,
+`cobranza_constancias`, `cobranza_notas`, `cobranza_config`) en el schema
+`public`, con índices, triggers de `updated_at`, RLS, las policies y los
+`GRANT` al rol `anon`.
+
+Si el proyecto **ya tenía** las 5 tablas instaladas, aplica además el delta:
+
+```
+supabase/migrations/2026-01-constancias.sql
+```
+
+Crea `cobranza_constancias` y retira la columna `activo` de los estudiantes
+(la opción "Estudiante Activo" ya no existe en la app).
 
 > **¿Por qué `public` y no un schema propio?** En Supabase gestionado,
 > `ALTER ROLE ... SET pgrst.db_schemas` no recarga el cache de PostgREST sin
@@ -170,7 +192,7 @@ dashboard. No hay nada que crear en Supabase Auth.
 > JavaScript del navegador, no es un secreto).
 >
 > Si algún día quieres añadir login, cambia `to anon` por `to authenticated`
-> en las 5 policies y activa Supabase Auth en `index.html`.
+> en las 6 policies y activa Supabase Auth en `index.html`.
 
 ### 3. Cambiar de proyecto
 
@@ -259,8 +281,10 @@ duplicar en futuras importaciones.
 │   ├── test-e2e.js          # Pruebas de la API
 │   ├── test-ui.js           # Pruebas de interfaz (Playwright)
 │   └── screenshots.js       # Capturas de pantalla
-└── supabase/
-    └── cobranza-schema.sql  # Migración
+├── supabase/
+│   ├── cobranza-schema.sql     # Migración (schema completo)
+│   └── migrations/
+│       └── 2026-01-constancias.sql  # Delta: constancias + retiro de `activo`
 ```
 
 ---
@@ -280,10 +304,10 @@ duplicar en futuras importaciones.
   monto_override,    // null = usa el monto del nivel
   dia_pago,          // null = usa el día del nivel
   exento,            // becado: no genera cobros
-  iafe_usuario_id,   // link opcional a iafe.usuarios.id
-  activo
+  iafe_usuario_id    // link opcional a iafe.usuarios.id
 }
 ```
+> Ya no existe la columna `activo`: toda la plantilla se cobra.
 
 ### `public.cobranza_pagos`
 ```js
@@ -296,6 +320,20 @@ duplicar en futuras importaciones.
 > Constraint `unique (estudiante_id, anio, mes)`: no se puede duplicar el pago
 > de un estudiante en el mismo mes.
 
+### `public.cobranza_constancias`
+```js
+{
+  estudiante_id,     // → estudiantes.id (cascade)
+  monto,             // 250 MXN por defecto (configurable)
+  estado,            // 'pagado' | 'pendiente'
+  fecha_pago, metodo, referencia, notas
+}
+```
+> Va aparte de `cobranza_pagos` a propósito: la mensualidad tiene clave única
+> por (estudiante, anio, mes) y sus registros son la fuente de verdad del
+> adeudo. Una constancia se puede cobrar varias veces al año y nunca debe
+> apagar el pendiente virtual de un mes.
+
 ### `public.cobranza_notas`
 ```js
 { estudiante_id, texto }
@@ -303,7 +341,7 @@ duplicar en futuras importaciones.
 
 ### `public.cobranza_config`
 ```js
-{ clave, valor }   // claves: 'banco', 'mora'
+{ clave, valor }   // claves: 'banco', 'mora', 'constancia'
 ```
 
 ---
@@ -330,6 +368,15 @@ partir del día de pago del estudiante.
 Los estudiantes `exento` (becados) no generan cobros, no aparecen en los
 adeudos y no se les puede registrar un pago.
 
+### Constancia de estudios
+Es un **cargo aparte de la mensualidad**:
+
+- Costo por defecto: **$250 MXN** (Configuración → Constancia de estudios).
+- Se cobra desde la ficha del estudiante: *Cobrar constancia* (registra el
+  cargo) o *Copiar mensaje* (manda el WhatsApp con el monto y los datos
+  bancarios).
+- No cambia el adeudo del mes ni los KPIs de cobranza.
+
 ---
 
 ## 🔐 Seguridad
@@ -342,7 +389,7 @@ adeudos y no se les puede registrar un pago.
   anon key puede leer y escribir los datos**. La anon key va incrustada en
   el JavaScript del navegador, así que no es un secreto.
 - Para una app con login real: cambia `to anon` por `to authenticated` en
-  las 5 policies de `supabase/cobranza-schema.sql` y activa Supabase Auth.
+  las 6 policies de `supabase/cobranza-schema.sql` y activa Supabase Auth.
 - El sitio web `alebrijesteotihuacan.com` no se ve afectado (usa `public`).
 
 ---

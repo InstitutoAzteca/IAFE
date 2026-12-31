@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const archivos = process.argv.slice(2);
+const APP = process.env.APP_URL || 'http://localhost:8080';
 const b = await chromium.launch();
 const p = await (await b.newContext()).newPage();
-await p.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
+await p.goto(APP, { waitUntil: 'domcontentloaded' });
 
 for (const archivo of archivos) {
   const src = readFileSync(archivo, 'utf8');

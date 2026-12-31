@@ -54,33 +54,6 @@ export function fechaDe(anio, mes, dia) {
 }
 
 /**
- * Calcula los días de atraso de un estudiante respecto a un período.
- *
- * Regla (sin días de gracia):
- *  - Si hoy >= día de pago del mes actual → atraso = hoy - día de pago.
- *  - Si hoy <  día de payment del mes actual → atraso = (días del mes
- *    anterior - día de pago) + hoy  → es decir, el adeudo del mes anterior
- *    que sigue sin pagarse.
- *
- * @param {{dia_pago?:number, exento?:boolean}} estudiante
- * @param {Date} [hoy]
- * @returns {number} días de atraso (>= 0)
- */
-/**
- * Calcula los días de atraso de un estudiante respecto a un período.
- *
- * Regla (sin días de gracia):
- *  - Si hoy >= día de pago del mes actual → atraso = hoy - día de pago.
- *  - Si hoy <  día de pago del mes actual → el adeudo, si lo hay, es del
- *    mes anterior: atraso = (hoy - día de pago del mes anterior).
- *
- * Sin días de gracia.
- *
- * @param {{paymentDay:number, exempt?:boolean}} player
- * @param {Date} today
- * @returns {number} días de atraso (>= 0)
- */
-/**
  * Calcula los días de atraso de un estudiante.
  *
  * Regla (sin días de gracia):
@@ -90,10 +63,8 @@ export function fechaDe(anio, mes, dia) {
  *    hay, lo determina `getPeriodoPendiente`, que sí conoce el historial
  *    de pagos.)
  *
- * Sin días de gracia.
- *
- * @param {{dia_pago:number, exento?:boolean}} estudiante
- * @param {Date} today
+ * @param {{dia_pago?:number, exento?:boolean}} estudiante
+ * @param {Date} hoy
  * @returns {number} días de atraso (>= 0)
  */
 export function diasAtraso(estudiante, hoy = new Date()) {

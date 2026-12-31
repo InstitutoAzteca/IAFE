@@ -36,30 +36,89 @@ export const supabase = createClient(
  */
 export function tabla(nombre) {
   const real = TABLAS[nombre];
-  if (!real) throw new Error(`Tabla desconocida: "${nombre}"`);
+  if (!real) {
+    const e = new Error(`Tabla desconocida: "${nombre}"`);
+    e.esDeApp = true;
+    throw e;
+  }
   return supabase.from(real);
 }
 
 // ============ ERRORES ============ //
 
-/** Convierte el error de Supabase en un mensaje legible. */
+/**
+ * Traduce un error de Supabase/Postgres a un mensaje en español.
+ *
+ * Regla de la app: a la interfaz NUNCA llega el texto crudo de la base de
+ * datos (viene en inglés, con nombres de tabla, de constraint y de SQL).
+ * Aquí sólo hay mensajes en español que dicen qué hacer; el detalle técnico
+ * se queda en la consola del navegador.
+ *
+ * @param {Object} err  error de Supabase (o de la propia app)
+ * @returns {string|null}  mensaje en español, o `null` si no hay traducción
+ */
 export function mensajeError(err) {
-  if (!err) return 'Error desconocido';
-  if (err.code === 'PGRST205') {
-    return 'Las tablas de cobranza no están expuestas en la API de Supabase. ' +
-           'Ejecuta en el SQL Editor: GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon;';
+  if (!err) return null;
+  if (err.esDeApp) return err.message;
+
+  switch (err.code) {
+    case 'PGRST205':
+      return 'Las tablas de cobranza no están expuestas en la API de Supabase. ' +
+             'Aplica la migración en el SQL Editor y revisa los permisos.';
+    case 'PGRST106':
+    case 'PGRST125':
+      return 'El schema de cobranza no está expuesto en la API de Supabase.';
+    case 'PGRST116':
+      return 'No se encontró el registro que se intentaba modificar.';
+    case '42501':
+      return 'No tienes permisos para hacer este cambio.';
+    case '23505':
+      return 'Ya existe un registro con esos mismos datos.';
+    case '23503':
+      return 'No se puede guardar: hay registros relacionados que lo impiden.';
+    case '23502':
+      return 'Falta un dato obligatorio.';
+    case '23514':
+      return 'Alguno de los valores enviados no es válido.';
+    case '22P02':
+      return 'Alguno de los valores enviados tiene un formato incorrecto.';
+    case '08006':
+    case '08003':
+    case '08001':
+      return 'No se pudo conectar con la base de datos.';
+    case '57014':
+      return 'La consulta tardó demasiado. Intenta de nuevo.';
+    default:
+      // Sin traducción: la interfaz usa su propio texto de respaldo.
+      return null;
   }
-  if (err.code === '42501') return 'Sin permisos: tu sesión no tiene autorización.';
-  if (err.code === '23505') return 'Ese registro ya existe (duplicado).';
-  if (err.code === '23503') return 'No se puede: hay registros relacionados.';
-  return err.message || String(err);
+}
+
+/**
+ * Mensaje seguro para mostrar en la interfaz.
+ *
+ * Es la única función que las vistas deben usar para mostrar errores: nunca
+ * deja pasar el texto crudo de la base de datos.
+ *
+ * @param {Object} err
+ * @param {string} [fallback]  texto a usar si el error no tiene traducción
+ * @returns {string}
+ */
+export function mensajeUsuario(err, fallback = 'No se pudo completar la operación.') {
+  if (!err) return fallback;
+  return mensajeError(err) || fallback;
 }
 
 /** Lanza una excepción con mensaje amigable si hay error. */
 function fallar(err, contexto) {
-  const msg = mensajeError(err);
+  const msg = mensajeError(err) || 'No se pudo completar la operación.';
   console.error(`[db:${contexto}]`, err);
-  throw new Error(msg);
+  const e = new Error(msg);
+  // `esDeApp` marca el error como ya traducido: la interfaz lo muestra tal
+  // cual, sin volver a procesarlo.
+  e.esDeApp = true;
+  e.detalle = err?.message || String(err);
+  throw e;
 }
 
 // ============ CONFIG GLOBAL ============ //
@@ -221,10 +280,48 @@ export const estudiantes = {
   async remove(id) {
     const { error } = await tabla('estudiantes').delete().eq('id', id);
     if (error) fallar(error, 'estudiantes.remove');
-    refrescarVarias('estudiantes', 'pagos', 'notas');
+    refrescarVarias('estudiantes', 'pagos', 'constancias', 'notas');
   },
   subscribe(cb, onError) {
     return suscribir('estudiantes', cb, onError);
+  },
+};
+
+// ============ CONSTANCIAS DE ESTUDIOS ============ //
+
+/**
+ * Cargos de constancia de estudios.
+ *
+ * Van aparte de `pagos` a propósito: la mensualidad tiene clave única por
+ * (estudiante, anio, mes) y sus registros son la fuente de verdad del
+ * adeudo. Una constancia se puede cobrar varias veces al año y nunca debe
+ * apagar el pendiente virtual de un mes.
+ */
+export const constancias = {
+  async all() {
+    const { data, error } = await tabla('constancias').select('*').order('created_at', { ascending: false });
+    if (error) fallar(error, 'constancias.all');
+    return data || [];
+  },
+  async add(datos) {
+    const { data, error } = await tabla('constancias').insert(datos).select().single();
+    if (error) fallar(error, 'constancias.add');
+    refrescar('constancias');
+    return data;
+  },
+  async update(id, datos) {
+    const { data, error } = await tabla('constancias').update(datos).eq('id', id).select().single();
+    if (error) fallar(error, 'constancias.update');
+    refrescar('constancias');
+    return data;
+  },
+  async remove(id) {
+    const { error } = await tabla('constancias').delete().eq('id', id);
+    if (error) fallar(error, 'constancias.remove');
+    refrescar('constancias');
+  },
+  subscribe(cb, onError) {
+    return suscribir('constancias', cb, onError);
   },
 };
 
@@ -324,10 +421,12 @@ export const TABLA_IAFE = 'iafe_usuarios';
 export async function leerEstudiantesIAFE() {
   // El importador sólo funciona contra el proyecto real de Supabase.
   if (MODO_MOCK) {
-    throw new Error(
+    const e = new Error(
       'El importador desde IAFE sólo funciona contra el proyecto real de Supabase. ' +
       'Quita el modo mock (borra la "?mock=1" de la URL) para usarlo.'
     );
+    e.esDeApp = true;
+    throw e;
   }
 
   const { data, error } = await supabase
@@ -338,9 +437,7 @@ export async function leerEstudiantesIAFE() {
   if (error) {
     console.error(`[db:${TABLA_IAFE}]`, error);
     if (error.code === 'PGRST205' || error.code === '42P01') {
-      throw new Error(
-        `La tabla "${TABLA_IAFE}" no existe en este proyecto. ` +
-        `Créala en el SQL Editor con:\n\n` +
+      const sql =
         `create table if not exists public.${TABLA_IAFE} (\n` +
         `  id uuid primary key default gen_random_uuid(),\n` +
         `  nombre text not null,\n` +
@@ -351,10 +448,13 @@ export async function leerEstudiantesIAFE() {
         `  tipo text not null default 'estudiante',\n` +
         `  activo boolean not null default true\n` +
         `);\n` +
-        `grant select on public.${TABLA_IAFE} to anon;`
-      );
+        `grant select on public.${TABLA_IAFE} to anon;`;
+      const e = new Error(`La tabla "${TABLA_IAFE}" no existe en este proyecto. Créala en el SQL Editor con:`);
+      e.esDeApp = true;
+      e.sql = sql;
+      throw e;
     }
-    throw new Error(mensajeError(error));
+    throw new Error(mensajeError(error) || 'No se pudo leer la base de datos.');
   }
 
   return (data || []).map((u) => ({
@@ -364,7 +464,6 @@ export async function leerEstudiantesIAFE() {
     telefono: u.telefono || '',
     nivel_raw: u.nivel_academico || u.nivelAcademico || '',
     nivel: normalizarNivel(u.nivel_academico || u.nivelAcademico || ''),
-    activo: u.activo !== false,
   }));
 }
 

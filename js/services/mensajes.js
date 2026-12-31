@@ -124,6 +124,25 @@ Nota: Una vez que realices tu depósito, te pido de favor que me compartas tu co
 
 Muchas gracias por tu atención y comprensión. ¡Que sigas teniendo una excelente tarde!`;
 
+const TPL_CONSTANCIA = `Hola {nombre}, espero que te encuentres muy bien. Te saluda el Profesor Haziel Macias.
+
+Te escribo por este medio para informarte sobre el costo de la constancia de estudios:
+
+Monto: {monto}
+
+Concepto: Constancia de estudios
+
+Para realizar tu transferencia, te comparto los datos oficiales de la cuenta:
+
+Banco: {banco}
+Titular: {titular}
+CLABE Interbancaria: {clabe}
+Concepto de Pago: {concepto}
+
+Nota: Una vez realizada tu transferencia, te pido de favor que me compartas tu comprobante por este chat privado para poder registrarlo adecuadamente.
+
+Muchas gracias por tu atención. ¡Que sigas teniendo una excelente tarde!`;
+
 /** Mapea nivel de atraso → clave de plantilla. */
 function clavePlantilla(nivel) {
   switch (nivel) {
@@ -260,6 +279,35 @@ export function renderMensaje(estudiante, pago = {}, hoy = new Date(), config = 
   }
 
   return { nivel, text: fill(plantilla, vars) };
+}
+
+// ============ CONSTANCIA DE ESTUDIOS ============ //
+
+/**
+ * Renderiza el mensaje de cobro de una constancia de estudios.
+ *
+ * Es un cargo aparte de la mensualidad: por eso tiene su propio texto, con
+ * su concepto de pago y su monto.
+ *
+ * @param {Object} estudiante
+ * @param {{monto?:number}} [opciones]
+ * @param {Object} [config]
+ * @returns {{nivel:'constancia', text:string}}
+ */
+export function renderMensajeConstancia(estudiante, opciones = {}, config = {}) {
+  const banco = datosBancarios(config);
+  const monto = Number(opciones.monto ?? 0);
+
+  const vars = {
+    nombre:   primerNombre(estudiante?.nombre),
+    monto:    formatoMXN(monto),
+    banco:    banco.banco,
+    titular:  banco.titular,
+    clabe:    banco.clabe,
+    concepto: `${banco.concepto} · Constancia de estudios`,
+  };
+
+  return { nivel: 'constancia', text: fill(TPL_CONSTANCIA, vars) };
 }
 
 // ============ PORTAPAPELES ============ //

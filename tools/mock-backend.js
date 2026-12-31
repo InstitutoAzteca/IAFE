@@ -33,6 +33,7 @@ let DB = {
   cobranza_niveles: [],
   cobranza_estudiantes: [],
   cobranza_pagos: [],
+  cobranza_constancias: [],
   cobranza_notas: [],
   cobranza_config: [],
 };
@@ -65,6 +66,7 @@ const TABLAS = new Set([
   'cobranza_niveles',
   'cobranza_estudiantes',
   'cobranza_pagos',
+  'cobranza_constancias',
   'cobranza_notas',
   'cobranza_config',
 ]);
@@ -242,6 +244,27 @@ const server = createServer(async (req, res) => {
         });
       }
 
+      // CHECK: estado de la constancia
+      if (tabla === 'cobranza_constancias' && fila.estado && !['pendiente', 'pagado'].includes(fila.estado)) {
+        return json(400, {
+          code: '23514',
+          message: 'new row for relation "cobranza_constancias" violates check constraint',
+          details: `Failing row contains (estado) = "${fila.estado}"`,
+        });
+      }
+
+      // FK: estudiante_id debe existir
+      if (tabla === 'cobranza_constancias' && fila.estudiante_id) {
+        const existe = DB.cobranza_estudiantes.some((e) => e.id === fila.estudiante_id);
+        if (!existe) {
+          return json(400, {
+            code: '23503',
+            message: 'insert or update on table "cobranza_constancias" violates foreign key constraint',
+            details: `Key (estudiante_id)=(${fila.estudiante_id}) is not present in table "cobranza_estudiantes".`,
+          });
+        }
+      }
+
       // FK: nivel_id debe existir
       if (tabla === 'cobranza_estudiantes' && fila.nivel_id) {
         const existe = DB.cobranza_niveles.some((n) => n.id === fila.nivel_id);
@@ -279,9 +302,10 @@ const server = createServer(async (req, res) => {
     const ids = new Set(objetivo.map((f) => f.id));
     DB[tabla] = filas.filter((f) => !ids.has(f.id));
 
-    // Cascada: al borrar estudiantes, borrar sus pagos y notas
+    // Cascada: al borrar estudiantes, borrar sus pagos, constancias y notas
     if (tabla === 'cobranza_estudiantes') {
       DB.cobranza_pagos = DB.cobranza_pagos.filter((p) => !ids.has(p.estudiante_id));
+      DB.cobranza_constancias = DB.cobranza_constancias.filter((c) => !ids.has(c.estudiante_id));
       DB.cobranza_notas = DB.cobranza_notas.filter((n) => !ids.has(n.estudiante_id));
     }
     await guardar();
