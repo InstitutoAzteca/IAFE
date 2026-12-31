@@ -370,6 +370,15 @@ export function toast(mensaje, tipo = 'info', duracion = 3500) {
 
 // ============ MODAL ============ //
 
+/**
+ * Ícono de cerrar (X).
+ *
+ * Vive aquí porque lo comparten el modal y el drawer: antes cada uno traía
+ * su propia copia y la del modal traía una ruta malformada que se veía como
+ * un check en vez de una X.
+ */
+const ICON_CERRAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="h-5 w-5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
 export function openModal({ title, subtitle, body, footer, size = 'md' }) {
   const root = document.getElementById('modal-root');
   if (!root) return { close() {}, panel: null };
@@ -390,8 +399,8 @@ export function openModal({ title, subtitle, body, footer, size = 'md' }) {
           <h3 class="modal-title">${escapeHTML(title)}</h3>
           ${subtitle ? `<p class="modal-subtitle">${escapeHTML(subtitle)}</p>` : ''}
         </div>
-        <button data-close type="button" class="icon-btn" aria-label="Cerrar">
-          <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293-4.293a1 1 0 111.414 1.414L11.414 10l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+        <button data-close type="button" class="icon-btn icon-btn-cerrar" aria-label="Cerrar">
+          ${ICON_CERRAR}
         </button>
       </div>
       <div class="modal-body">${body}</div>
@@ -462,8 +471,8 @@ export function openDrawer({ title, body, footer }) {
       ${title ? `
         <div class="drawer-header">
           <h2 class="drawer-title">${escapeHTML(title)}</h2>
-          <button data-close type="button" class="icon-btn" aria-label="Cerrar">
-            <svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5" aria-hidden="true"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293-4.293a1 1 0 111.414 1.414L11.414 10l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+          <button data-close type="button" class="icon-btn icon-btn-cerrar" aria-label="Cerrar">
+            ${ICON_CERRAR}
           </button>
         </div>` : ''}
       <div class="drawer-body">${body}</div>

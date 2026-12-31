@@ -79,6 +79,6 @@ export const DEFAULT_MORA = Object.freeze({
 /** Niveles de IAFE sugeridos al crear el seed. */
 export const DEFAULT_NIVELES = Object.freeze([
   { nombre: 'Secundaria',   monto: 750,  dia_pago: 15, color: '#C9A961' },
-  { nombre: 'Bachillerato', monto: 950,  dia_pago: 15, color: '#1E3A5F' },
+  { nombre: 'Bachillerato', monto: 950,  dia_pago: 15, color: '#7C3AED' },
   { nombre: 'Licenciatura',  monto: 1200, dia_pago: 15, color: '#003366' },
 ]);

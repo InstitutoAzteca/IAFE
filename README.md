@@ -299,15 +299,19 @@ duplicar en futuras importaciones.
 ### `public.cobranza_estudiantes`
 ```js
 {
-  nombre, telefono, email, matricula,
+  nombre, telefono, matricula,
   nivel_id,           // → niveles.id
   monto_override,    // null = usa el monto del nivel
   dia_pago,          // null = usa el día del nivel
   exento,            // becado: no genera cobros
-  iafe_usuario_id    // link opcional a iafe.usuarios.id
+  iafe_usuario_id,   // link opcional a iafe.usuarios.id
 }
 ```
 > Ya no existe la columna `activo`: toda la plantilla se cobra.
+>
+> La columna `email` se sigue guardando (el importador de IAFE la trae), pero
+> **no se muestra** ni se edita en la app: no aparece en el formulario ni en
+> la ficha del estudiante.
 
 ### `public.cobranza_pagos`
 ```js
@@ -349,12 +353,16 @@ duplicar en futuras importaciones.
 ## 📅 Reglas de negocio
 
 ### Mora (umbrales configurables)
-| Días de atraso | Estado | Color |
-|---|---|---|
-| 0 | Al día | verde |
-| 1–2 | Atraso 1 día | ámbar |
-| 3–4 | Atraso 3 días | ámbar |
-| 5+ | No podrá asistir | rojo |
+| Días de atraso | Estado interno | Color del lomo | Aviso al estudiante |
+|---|---|---|---|
+| 0 | al día | verde | Recordatorio |
+| 1–2 | atraso 1 | ámbar | Recordatorio / atraso 1 día |
+| 3–4 | atraso 3 | ámbar | Atraso 3 días |
+| 5+ | no podrá asistir | rojo | No podrá asistir |
+
+> En la ficha y en el perfil el estado se resume a **Adeudo** o **Sin
+> Adeudos**: la severidad se conserva en el color del lomo, en el tooltip y
+> en el tono del mensaje de WhatsApp.
 
 ### Pendientes virtuales
 Los pendientes **nunca se escriben en la base**: se calculan en cada render a
