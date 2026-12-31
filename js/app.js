@@ -38,13 +38,19 @@ pagos.subscribe(
   (data) => { state.pagos = data; onChange(); },
   (e) => registrarErrorConexion(e)
 );
+// Aviso único (no cada 5 s) si falta la tabla de constancias.
+let _avisoConstancias = false;
+
 constancias.subscribe(
   (data) => { state.constancias = data; onChange(); },
   (e) => {
     // La tabla de constancias es opcional: si todavía no se aplicó la
     // migración, la app sigue funcionando (sólo sin constancias).
     if (e?.code === 'PGRST205') {
-      console.warn('[constancias] Falta la tabla cobranza_constancias. Aplica la migración para usar el módulo de constancias.');
+      if (!_avisoConstancias) {
+        _avisoConstancias = true;
+        console.warn('[constancias] Falta la tabla cobranza_constancias. Aplica supabase/migrations/2026-01-constancias.sql para usar el módulo de constancias.');
+      }
       state.constancias = [];
       return;
     }
@@ -331,7 +337,6 @@ async function recargarDatos() {
       console.warn('[constancias] No se pudieron leer las constancias:', e?.message);
       state.constancias = [];
     }
-
     state.errorConexion = null;
     state.errorConexionCodigo = '';
     state.ready = true;
