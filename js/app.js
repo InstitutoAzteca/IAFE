@@ -1,8 +1,8 @@
 // js/app.js
 // Entry point: router + estado global + helpers de UI (toast, modal, drawer).
 
-import { niveles, estudiantes, pagos, notas, leerConfig, guardarConfig } from './services/db.js';
-import { MODO_MOCK, PROJECT_REF } from './config.js';
+import { niveles, estudiantes, pagos, notas, constancias, leerConfig, guardarConfig } from './services/db.js';
+import { MODO_MOCK, PROJECT_REF, MONTO_CONSTANCIA } from './config.js';
 import { renderDashboard }     from './views/dashboard.js';
 import { renderEstudiantes }   from './views/estudiantes.js';
 import { renderPagos }         from './views/pagos.js';
@@ -16,11 +16,13 @@ export const state = {
   niveles: [],
   estudiantes: [],
   pagos: [],
+  constancias: [],
   notas: [],
   config: {},
   ready: false,
   conectado: false,
   errorConexion: null,
+  errorConexionCodigo: '',
 };
 
 // Suscripciones en tiempo real
@@ -35,6 +37,19 @@ estudiantes.subscribe(
 pagos.subscribe(
   (data) => { state.pagos = data; onChange(); },
   (e) => registrarErrorConexion(e)
+);
+constancias.subscribe(
+  (data) => { state.constancias = data; onChange(); },
+  (e) => {
+    // La tabla de constancias es opcional: si todavía no se aplicó la
+    // migración, la app sigue funcionando (sólo sin constancias).
+    if (e?.code === 'PGRST205') {
+      console.warn('[constancias] Falta la tabla cobranza_constancias. Aplica la migración para usar el módulo de constancias.');
+      state.constancias = [];
+      return;
+    }
+    registrarErrorConexion(e);
+  }
 );
 notas.subscribe(
   (data) => { state.notas = data; onChange(); },
@@ -51,6 +66,7 @@ function onChange() {
   state.ready = true;
   state.conectado = true;
   state.errorConexion = null;
+  state.errorConexionCodigo = '';
   clearTimeout(renderToken);
   renderToken = setTimeout(renderRoute, 16);
 }
@@ -58,6 +74,7 @@ function onChange() {
 function registrarErrorConexion(e) {
   console.error('[conexión]', e);
   state.errorConexion = e?.message || 'Error de conexión';
+  state.errorConexionCodigo = e?.code || '';
   state.ready = true;
   clearTimeout(renderToken);
   renderToken = setTimeout(renderRoute, 16);
@@ -101,10 +118,11 @@ function renderRoute() {
   }
 
   if (state.errorConexion) {
-    main.innerHTML = pantallaErrorConexion(state.errorConexion);
+    main.innerHTML = pantallaErrorConexion(state.errorConexion, state.errorConexionCodigo);
     // Botón de reintento: vuelve a pedir los datos sin recargar la página.
     main.querySelector('#btn-reintentar')?.addEventListener('click', async () => {
       state.errorConexion = null;
+      state.errorConexionCodigo = '';
       state.ready = false;
       renderRoute();
       await recargarDatos();
@@ -186,27 +204,34 @@ function cerrarMenuMovil({ devolverFoco = false } = {}) {
  * Los dos problemas posibles, en orden:
  *  1. Las tablas no existen (no se aplicó la migración).
  *  2. Las tablas existen pero el schema no está expuesto en la API.
+ *
+ * El código de Postgres es la fuente fiable (el mensaje cambia entre
+ * versiones), así que se consulta primero y el texto sólo se usa como
+ * respaldo.
+ *
+ * @param {string} error   mensaje del error
+ * @param {string} codigo  código del error (PGRST205, PGRST106, 42501…)
  */
-function diagnosticoConexion(error = '') {
+function diagnosticoConexion(error = '', codigo = '') {
   const msg = String(error);
-  if (/PGRST205|Could not find the table/i.test(msg)) {
+  if (codigo === 'PGRST205' || /PGRST205|Could not find the table/i.test(msg)) {
     return { paso: 'tablas', titulo: 'Faltan las tablas de cobranza' };
   }
-  if (/42501|permission denied|Unauthorized/i.test(msg)) {
+  if (codigo === '42501' || /42501|permission denied|Unauthorized/i.test(msg)) {
     return { paso: 'permisos', titulo: 'Faltan los permisos de la API' };
   }
-  if (/PGRST106|Invalid schema|PGRST125|Invalid path/i.test(msg)) {
+  if (codigo === 'PGRST106' || codigo === 'PGRST125' || /PGRST106|Invalid schema|PGRST125|Invalid path|is not exposed/i.test(msg)) {
     return { paso: 'schema', titulo: 'El schema no está expuesto en la API' };
   }
-  if (/fetch|Failed to fetch|NetworkError/i.test(msg)) {
+  if (codigo === '08006' || codigo === '08003' || /fetch|Failed to fetch|NetworkError/i.test(msg)) {
     return { paso: 'red', titulo: 'No se pudo conectar con el servidor' };
   }
   return { paso: 'desconocido', titulo: 'No se pudo leer la base de datos' };
 }
 
 /** Pantalla de error con los pasos exactos a seguir. */
-function pantallaErrorConexion(error = '') {
-  const d = diagnosticoConexion(error);
+function pantallaErrorConexion(error = '', codigo = '') {
+  const d = diagnosticoConexion(error, codigo);
 
   const bloque = (titulo, cuerpo, esCodigo = false) => `
     <div class="mt-4">
@@ -230,7 +255,9 @@ function pantallaErrorConexion(error = '') {
       ${bloque(
         'Paso 1 — Crear las tablas',
         `<p>Pega el contenido del archivo <code class="font-mono">supabase/cobranza-schema.sql</code>
-         en el SQL Editor de Supabase y ejecútalo. Crea 5 tablas, índices, RLS y las policies.</p>
+         en el SQL Editor de Supabase y ejecútalo. Crea 6 tablas, índices, RLS y las policies.</p>
+         <p class="mt-2">Si ya tenías las tablas instaladas y lo que falta es el módulo de
+         constancias, aplica <code class="font-mono">supabase/migrations/2026-01-constancias.sql</code>.</p>
          ${proyecto}`
       )}
       ${bloque(
@@ -269,7 +296,10 @@ function pantallaErrorConexion(error = '') {
       <div class="card card-pad border-l-4 border-l-red-500">
         <h2 class="section-title mb-2">Sin conexión con la base de datos</h2>
         <p class="text-sm text-ink-600 mb-1">${escapeHTML(d.titulo)}</p>
-        <p class="text-xs font-mono text-ink-400 bg-gray-50 px-2 py-1 rounded inline-block">${escapeHTML(String(error).slice(0, 160))}</p>
+        <details class="detalle-tecnico">
+          <summary>Ver detalle técnico</summary>
+          <p class="text-xs font-mono text-ink-400 bg-gray-50 px-2 py-1 rounded inline-block break-words">${escapeHTML(String(error).slice(0, 300))}</p>
+        </details>
 
         ${pasos}
 
@@ -292,11 +322,23 @@ async function recargarDatos() {
     state.estudiantes = ests;
     state.pagos = pgs;
     state.notas = nts;
+
+    // Las constancias son opcionales: si la tabla todavía no existe (migración
+    // pendiente), la app sigue funcionando sin ellas.
+    try {
+      state.constancias = await constancias.all();
+    } catch (e) {
+      console.warn('[constancias] No se pudieron leer las constancias:', e?.message);
+      state.constancias = [];
+    }
+
     state.errorConexion = null;
+    state.errorConexionCodigo = '';
     state.ready = true;
     renderRoute();
   } catch (e) {
     state.errorConexion = e.message;
+    state.errorConexionCodigo = e.code || '';
     state.ready = true;
     renderRoute();
   }
@@ -340,7 +382,7 @@ export function openModal({ title, subtitle, body, footer, size = 'md' }) {
   wrap.setAttribute('aria-modal', 'true');
   wrap.setAttribute('aria-label', title);
 
-  const sizeClass = size === 'lg' ? 'size-lg' : size === 'xl' ? 'size-xl' : size === 'sm' ? 'size-sm' : '';
+  const sizeClass = size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : size === 'sm' ? 'modal-sm' : '';
   wrap.innerHTML = `
     <div class="modal-panel ${sizeClass}">
       <div class="modal-header">
@@ -392,8 +434,8 @@ export function confirmModal({ title = '¿Confirmar?', message = '', confirmText
       title,
       body: `<p class="text-sm text-ink-700">${escapeHTML(message)}</p>`,
       footer: `
-        <button data-cancel class="btn-secondary">${escapeHTML(cancelText)}</button>
-        <button data-ok class="${danger ? 'btn-danger' : 'btn-primary'}">${escapeHTML(confirmText)}</button>
+        <button data-cancel class="btn btn-secondary">${escapeHTML(cancelText)}</button>
+        <button data-ok class="btn ${danger ? 'btn-danger' : 'btn-primary'}">${escapeHTML(confirmText)}</button>
       `,
     });
     m.panel.querySelector('[data-cancel]').addEventListener('click', () => { m.close(); resolve(false); });
@@ -548,6 +590,25 @@ export function pagosDe(estudianteId) {
     .sort((a, b) => (b.anio - a.anio) || (b.mes - a.mes));
 }
 
+/** Constancias de estudios de un estudiante, de más reciente a más antigua. */
+export function constanciasDe(estudianteId) {
+  if (!estudianteId) return [];
+  return (state.constancias || [])
+    .filter((c) => c.estudiante_id === estudianteId)
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+}
+
+/**
+ * Costo de la constancia de estudios.
+ *
+ * Por defecto $250 MXN; se puede ajustar desde Configuración
+ * (clave `constancia` → `{ "monto": 250 }`).
+ */
+export function montoConstancia() {
+  const cfg = Number(state.config?.constancia?.monto);
+  return Number.isFinite(cfg) && cfg > 0 ? cfg : MONTO_CONSTANCIA;
+}
+
 /** Guarda un valor en la config global y lo refleja en el estado. */
 export async function guardarEnConfig(clave, valor) {
   await guardarConfig(clave, valor);
@@ -573,7 +634,7 @@ function indiceColor(nivel) {
     ...state.niveles.map((n) => n.nombre),
     clave,
   ]);
-  const ordenados = [...conocidos].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+  const ordenados = [...conocidos].sort((a, b) => a.localeCompare(b, 'es-MX', { sensitivity: 'base' }));
   let idx = ordenados.indexOf(clave) % PALETA.length;
 
   const usados = new Set(_colorPorNivel.values());
@@ -633,6 +694,8 @@ export const ICON = {
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
   import: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+  documento: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>',
+  sello: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.2 13.8L7 22l5-3 5 3-1.2-8.2"/></svg>',
 };
 
 // ============ TOOLTIPS DE GRÁFICAS ============ //
@@ -793,13 +856,7 @@ export function abrirMenuMensajes(anchor, estudiante, pago = {}) {
 
       document.body.appendChild(menu);
 
-      const mw = 320, mh = menu.offsetHeight || 200;
-      let left = rect.right - mw;
-      if (left < 8) left = 8;
-      let top = rect.bottom + 8;
-      if (top + mh > window.innerHeight - 8) top = Math.max(8, rect.top - mh - 8);
-      menu.style.left = `${left}px`;
-      menu.style.top = `${top}px`;
+      posicionarMenu(menu, rect);
 
       const backdrop = document.createElement('div');
       backdrop.className = 'msg-backdrop';
@@ -816,7 +873,7 @@ export function abrirMenuMensajes(anchor, estudiante, pago = {}) {
         btn.addEventListener('click', async () => {
           const nivel = btn.dataset.nivel;
           const fakePago = {
-            monto: pago.mono ?? montoDe(estudiante),
+            monto: pago.monto ?? montoDe(estudiante),
             nivelForzado: nivel,
           };
           const { text } = renderMensaje(estudiante, fakePago, new Date(), state.config, { pendientes: pendientesDe });
@@ -854,3 +911,97 @@ export function cerrarMenuMensajes() {
   document.removeEventListener('keydown', escCerrar);
 }
 function escCerrar(e) { if (e.key === 'Escape') cerrarMenuMensajes(); }
+
+/**
+ * Coloca el menú flotante junto al botón que lo abrió, sin salirse de la
+ * pantalla.
+ *
+ * @param {HTMLElement} menu
+ * @param {DOMRect} rect  rectángulo del botón ancla
+ */
+function posicionarMenu(menu, rect) {
+  const mw = 320, mh = menu.offsetHeight || 200;
+  let left = rect.right - mw;
+  if (left < 8) left = 8;
+  let top = rect.bottom + 8;
+  if (top + mh > window.innerHeight - 8) top = Math.max(8, rect.top - mh - 8);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+}
+
+/**
+ * Abre el menú para copiar el mensaje de cobro de una constancia de estudios.
+ *
+ * Es un cargo aparte de la mensualidad: tiene su propio texto, con su
+ * concepto y su monto, y su propia imagen con los datos bancarios.
+ *
+ * @param {HTMLElement} anchor  botón que abre el menú
+ * @param {Object} estudiante
+ * @param {{monto?:number}} [opciones]
+ */
+export function abrirMenuMensajeConstancia(anchor, estudiante, opciones = {}) {
+  cerrarMenuMensajes();
+
+  import('./services/mensajes.js').then(({ renderMensajeConstancia, copiarTexto, copiarMensajeConImagen }) => {
+    const { text } = renderMensajeConstancia(
+      estudiante,
+      { monto: opciones.monto ?? 0 },
+      state.config
+    );
+
+    const rect = anchor.getBoundingClientRect();
+    const menu = document.createElement('div');
+    menu.className = 'msg-menu';
+    menu.id = 'msg-menu';
+
+    menu.innerHTML = `
+      <button type="button" class="msg-menu-item" data-constancia="texto">
+        <span class="msg-icon bg-[#D5E0EC] text-[#142A47]">${ICON.copy}</span>
+        <span class="min-w-0 flex-1">
+          <span class="msg-title">Copiar mensaje</span>
+          <span class="msg-sub block">Texto con el monto y los datos de pago</span>
+        </span>
+      </button>
+      <button type="button" class="msg-menu-item" data-constancia="imagen">
+        <span class="msg-icon bg-[#FBF3E0] text-[#6B4E12]">${ICON.bank}</span>
+        <span class="min-w-0 flex-1">
+          <span class="msg-title">Copiar con imagen</span>
+          <span class="msg-sub block">Adjunta la CLABE al mensaje</span>
+        </span>
+      </button>`;
+
+    document.body.appendChild(menu);
+    posicionarMenu(menu, rect);
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'msg-backdrop';
+    backdrop.id = 'msg-backdrop';
+    document.body.appendChild(backdrop);
+
+    backdrop.addEventListener('click', cerrarMenuMensajes);
+    document.addEventListener('keydown', escCerrar);
+
+    menu.querySelectorAll('[data-constancia]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          if (btn.dataset.constancia === 'imagen') {
+            const res = await copiarMensajeConImagen(text);
+            const nota = res.method === 'image-download'
+              ? ' (texto copiado · imagen descargada)'
+              : res.method === 'image-only'
+                ? ' (imagen copiada, pega el texto aparte)'
+                : ' + imagen';
+            toast(`Mensaje de constancia${nota}`, 'success', 3000);
+          } else {
+            await copiarTexto(text);
+            toast('Mensaje de constancia copiado', 'success', 2500);
+          }
+        } catch (e) {
+          console.error(e);
+          toast('No se pudo copiar', 'error');
+        }
+        cerrarMenuMensajes();
+      });
+    });
+  });
+}

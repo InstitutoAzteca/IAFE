@@ -4,13 +4,35 @@
 
 | Componente | Estado |
 |---|---|
-| Aplicación (6 vistas, CRUD, mensajes, export) | ✅ Completo y probado |
-| Suite de pruebas (131 pruebas) | ✅ En verde |
+| Aplicación (6 vistas, CRUD, mensajes, constancias, export) | ✅ Completo y probado |
+| Suite de pruebas (143 pruebas locales) | ✅ En verde |
 | Proyecto Supabase `vqnmpuwfkegwpferheid` | ✅ Migración aplicada |
 | Tablas `public.cobranza_*` (5) | ✅ Con índices, RLS, policies y permisos |
+| Tabla `public.cobranza_constancias` | ⏳ **Pendiente** (ver abajo) |
 | Datos de ejemplo (3 niveles, 24 estudiantes, 176 pagos) | ✅ Cargados |
 | GitHub Pages | ✅ Publicado |
 | Tabla `iafe_usuarios` (origen del importador) | ⚠️ No existe en este proyecto |
+
+---
+
+## ⚠️ Paso pendiente: activar el módulo de constancias
+
+La app ya tiene el módulo de constancias de estudios (cobra $250 MXN desde la
+ficha de cada estudiante, con su mensaje de pago). Para que funcione hace
+falta una tabla nueva en la base de datos.
+
+En el **SQL Editor** de Supabase, pega y ejecuta:
+
+```
+supabase/migrations/2026-01-constancias.sql
+```
+
+Eso crea `cobranza_constancias` y retira la columna `activo` de los
+estudiantes (la opción "Estudiante Activo" ya no existe en la app).
+
+> Mientras no lo apliques, **el resto de la app sigue funcionando con
+> normalidad**: la tabla de constancias es opcional y la app avisa por
+> consola si falta.
 
 ---
 
@@ -46,11 +68,14 @@ Y abre `http://localhost:8080/?mock=1`.
 ## Para verificar los cambios
 
 ```bash
-npm test                       # 117 pruebas (API, lógica, UI, flujo, tooltips)
+npm test                       # 139 pruebas (API, lógica, UI, flujo, tooltips)
 node tools/test-real.js        # 14 pruebas contra la BD real de Supabase
 node tools/test-produccion.js  # verifica el sitio desplegado
 npm run screenshots            # capturas en screenshots/
 ```
+
+> Si el puerto 8080 está ocupado, arranca el servidor en otro puerto y avisa
+> a las pruebas: `node server.js 8090` y `APP_URL=http://localhost:8090 npm test`.
 
 ---
 
@@ -68,6 +93,7 @@ export const TABLAS = Object.freeze({
   niveles:     'cobranza_niveles',
   estudiantes: 'cobranza_estudiantes',
   pagos:       'cobranza_pagos',
+  constancias: 'cobranza_constancias',
   notas:       'cobranza_notas',
   config:      'cobranza_config',
 });
@@ -126,7 +152,7 @@ La app es de un solo usuario. Las policies RLS aplican al rol `anon`, así que
 cualquiera con la URL y la anon key puede leer y escribir los datos (la anon
 key va incrustada en el JavaScript del navegador).
 
-Para añadir login: cambia `to anon` por `to authenticated` en las 5 policies
+Para añadir login: cambia `to anon` por `to authenticated` en las 6 policies
 y activa Supabase Auth en `index.html`.
 
 ### Publicación en GitHub Pages

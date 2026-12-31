@@ -46,6 +46,7 @@ export const TABLAS = Object.freeze({
   niveles:     'cobranza_niveles',
   estudiantes: 'cobranza_estudiantes',
   pagos:       'cobranza_pagos',
+  constancias: 'cobranza_constancias',
   notas:       'cobranza_notas',
   config:      'cobranza_config',
 });
@@ -57,6 +58,15 @@ export const DEFAULT_BANK_INFO = Object.freeze({
   clabe: '6381 8001 0151 6939 10',
   concepto: 'Nombre del Alumno',
 });
+
+/**
+ * Costo de la constancia de estudios.
+ *
+ * Es un cargo aparte de la mensualidad: no compite con ella en la tabla de
+ * pagos ni afecta el adeudo del mes. Se puede ajustar desde Configuración
+ * (clave `constancia` → `{ "monto": 250 }`).
+ */
+export const MONTO_CONSTANCIA = 250;
 
 /** Umbrales de mora por defecto (editables desde Configuración). */
 export const DEFAULT_MORA = Object.freeze({

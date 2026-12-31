@@ -2,7 +2,7 @@
 // Verifica que los tooltips de las gráficas se activan al pasar el mouse.
 import { chromium } from 'playwright';
 
-const APP = 'http://localhost:8080/?mock=1';
+const APP = `${process.env.APP_URL || 'http://localhost:8080'}/?mock=1`;
 let ok = 0, fail = 0;
 const lineas = [];
 const check = (n, c, d = '') => {

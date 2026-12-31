@@ -9,7 +9,7 @@ import {
   formatoMXN, formatoFecha, etiquetaMesAnio, etiquetaCorta, periodoActual,
   sumarMeses, nombreMes,
 } from '../utils/fechas.js';
-import { pagos as dbPagos } from '../services/db.js';
+import { pagos as dbPagos, mensajeUsuario } from '../services/db.js';
 import { estadoRealEstudiante, etiquetaNivelCorta, umbralesMora } from '../services/estado.js';
 import { getAllPendientes } from '../services/pendientes.js';
 import { aCSV, aPDF } from '../services/export.js';
@@ -70,7 +70,7 @@ export function renderPagos(root) {
             <label class="label" for="f-estudiante">Estudiante</label>
             <select class="select" id="f-estudiante">
               <option value="todos">Todos</option>
-              ${[...state.estudiantes].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+              ${[...state.estudiantes].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX'))
                 .map((e) => `<option value="${escapeHTML(e.id)}" ${_filtro.estudiante === e.id ? 'selected' : ''}>${escapeHTML(e.nombre)}</option>`).join('')}
             </select>
           </div>
@@ -195,7 +195,7 @@ export function renderPagos(root) {
         });
         toast('Pago registrado', 'success');
       } catch (e) {
-        toast(e.message || 'No se pudo registrar', 'error');
+        toast(mensajeUsuario(e, 'No se pudo registrar el pago'), 'error');
       }
     });
   });
@@ -225,7 +225,7 @@ export function renderPagos(root) {
         await dbPagos.remove(btn.dataset.borrarPago);
         toast('Pago eliminado', 'info');
       } catch (e) {
-        toast(e.message || 'No se pudo eliminar', 'error');
+        toast(mensajeUsuario(e, 'No se pudo eliminar el pago'), 'error');
       }
     });
   });
@@ -247,7 +247,7 @@ function aplicarFiltro(lista, filtro) {
     .sort((a, b) =>
       (Number(b.anio) - Number(a.anio)) ||
       (Number(b.mes) - Number(a.mes)) ||
-      a.nombreEstudiante.localeCompare(b.nombreEstudiante, 'es')
+      a.nombreEstudiante.localeCompare(b.nombreEstudiante, 'es-MX')
     );
 }
 
@@ -364,9 +364,8 @@ export function openPaymentForm(pagoId = null, estudianteIdPre = null) {
   const { anio: anioActual, mes: mesActual } = periodoActual();
 
   const candidatos = state.estudiantes
-    .filter((e) => e.activo !== false)
     .filter((e) => !e.exento)          // los becados no generan cobros
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX'));
 
   const datos = {
     estudiante_id: pago?.estudiante_id || estudianteIdPre || '',
@@ -394,13 +393,13 @@ export function openPaymentForm(pagoId = null, estudianteIdPre = null) {
             <span class="form-section-title">Estudiante</span>
           </div>
           <input type="hidden" id="p-estudiante" value="${escapeHTML(datos.estudiante_id)}" />
-          <button type="button" class="player-picker ${datos.estudiante_id ? 'is-selected' : ''}" id="p-picker">
+          <button type="button" class="estudiante-selector ${datos.estudiante_id ? 'is-selected' : ''}" id="p-picker">
             <span id="p-picker-body">${HTMLpickerVacio()}</span>
-            <span class="pp-change">Cambiar</span>
+            <span class="es-change">Cambiar</span>
           </button>
           <div id="p-lista" hidden>
             <input class="input mb-2" type="search" id="p-buscar" placeholder="Buscar estudiante…" />
-            <div class="player-list" id="p-lista-items"></div>
+            <div class="estudiante-lista" id="p-lista-items"></div>
           </div>
           <p id="p-estudiante-error" class="form-error" hidden>Selecciona un estudiante.</p>
         </div>
@@ -495,8 +494,8 @@ export function openPaymentForm(pagoId = null, estudianteIdPre = null) {
     cuerpo.innerHTML = `
       <span class="avatar size-sm" style="${gradienteAvatar(e)}" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
       <span class="min-w-0">
-        <span class="pp-name block truncate">${escapeHTML(e.nombre)}</span>
-        <span class="pp-meta">${escapeHTML(nivelDe(e)?.nombre || 'Sin nivel')} · ${escapeHTML(formatoMXN(montoDe(e)))}</span>
+        <span class="es-name block truncate">${escapeHTML(e.nombre)}</span>
+        <span class="es-meta">${escapeHTML(nivelDe(e)?.nombre || 'Sin nivel')} · ${escapeHTML(formatoMXN(montoDe(e)))}</span>
       </span>`;
   };
 
@@ -505,17 +504,17 @@ export function openPaymentForm(pagoId = null, estudianteIdPre = null) {
     const q = filtro.toLowerCase().trim();
     const filtrados = candidatos.filter((e) => !q || e.nombre.toLowerCase().includes(q));
     if (filtrados.length === 0) {
-      cont.innerHTML = `<div class="player-list-empty">No se encontraron estudiantes.</div>`;
+      cont.innerHTML = `<div class="estudiante-lista-vacia">No se encontraron estudiantes.</div>`;
       return;
     }
     cont.innerHTML = filtrados.map((e) => `
-      <button type="button" class="player-list-item ${e.id === estudianteSeleccionado ? 'is-selected' : ''}" data-pick="${escapeHTML(e.id)}">
+      <button type="button" class="estudiante-lista-item ${e.id === estudianteSeleccionado ? 'is-selected' : ''}" data-pick="${escapeHTML(e.id)}">
         <span class="avatar size-sm" style="${gradienteAvatar(e)}" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
         <span class="min-w-0 flex-1">
-          <span class="pli-name block truncate">${escapeHTML(e.nombre)}</span>
-          <span class="pli-meta">${escapeHTML(nivelDe(e)?.nombre || 'Sin nivel')}</span>
+          <span class="eli-name block truncate">${escapeHTML(e.nombre)}</span>
+          <span class="eli-meta">${escapeHTML(nivelDe(e)?.nombre || 'Sin nivel')}</span>
         </span>
-        <span class="pli-amt">${escapeHTML(formatoMXN(montoDe(e)))}</span>
+        <span class="eli-monto">${escapeHTML(formatoMXN(montoDe(e)))}</span>
       </button>`).join('');
 
     cont.querySelectorAll('[data-pick]').forEach((b) => {
@@ -674,10 +673,12 @@ export function openPaymentForm(pagoId = null, estudianteIdPre = null) {
       }
       modal.close();
     } catch (ex) {
-      const msg = ex.message || 'No se pudo guardar.';
-      err.textContent = /duplicate key|already exists/i.test(msg)
+      // El detalle técnico (duplicate key…) viene en `ex.detalle`; a la
+      // interfaz sólo llega un mensaje en español.
+      const duplicado = /duplicate key|already exists|23505/i.test(ex.detalle || '');
+      err.textContent = duplicado
         ? 'Este estudiante ya tiene un pago registrado para ese período. Edítalo en lugar de crear otro.'
-        : msg;
+        : mensajeUsuario(ex, 'No se pudo guardar el pago.');
       err.hidden = false;
       btn.disabled = false;
       btn.textContent = texto;
@@ -689,7 +690,7 @@ function HTMLpickerVacio() {
   return `
     <span class="avatar size-sm" style="--avatar-color:#D1D5DB;" aria-hidden="true">?</span>
     <span class="min-w-0">
-      <span class="pp-name block">Selecciona un estudiante</span>
-      <span class="pp-meta">Toca aquí para ver la lista</span>
+      <span class="es-name block">Selecciona un estudiante</span>
+      <span class="es-meta">Toca aquí para ver la lista</span>
     </span>`;
 }

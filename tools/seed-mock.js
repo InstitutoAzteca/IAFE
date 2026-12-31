@@ -60,7 +60,6 @@ async function main() {
       monto_override: override,
       dia_pago: i % 4 === 0 ? 1 : nivel.dia_pago,
       exento: i % 13 === 0,
-      activo: true,
       matricula: `IAFE-2024-${1000 + i}`,
     };
     const r = await post('cobranza_estudiantes', est);
@@ -98,6 +97,21 @@ async function main() {
     }
   }
 
+  // Constancias de estudios de ejemplo ($250 MXN)
+  let constancias = 0;
+  for (let i = 0; i < creados.length; i += 5) {
+    const pagado = i % 2 === 0;
+    await post('cobranza_constancias', {
+      estudiante_id: creados[i].id,
+      monto: 250,
+      estado: pagado ? 'pagado' : 'pendiente',
+      fecha_pago: pagado ? `${anio}-${String(mes).padStart(2, '0')}-05` : null,
+      metodo: pagado ? 'transferencia' : null,
+      referencia: pagado ? `CONST${1000 + i}` : null,
+    });
+    constancias++;
+  }
+
   // Notas de ejemplo
   let notas = 0;
   for (let i = 0; i < creados.length; i += 7) {
@@ -116,7 +130,7 @@ async function main() {
     },
   });
 
-  console.log(`[seed-mock] niveles=${niveles.length} estudiantes=${creados.length} pagos=${pagos} notas=${notas}`);
+  console.log(`[seed-mock] niveles=${niveles.length} estudiantes=${creados.length} pagos=${pagos} constancias=${constancias} notas=${notas}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

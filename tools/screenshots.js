@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 
 const DESTINO = process.argv[2] || 'screenshots';
-const APP = 'http://localhost:8080/?mock=1';
+const APP = `${process.env.APP_URL || 'http://localhost:8080'}/?mock=1`;
 
 await mkdir(DESTINO, { recursive: true });
 
@@ -42,6 +42,41 @@ if (await tarjeta.count()) {
   await p.waitForTimeout(1500);
   await p.screenshot({ path: `${DESTINO}/drawer-estudiante.png` });
   console.log('capturado drawer-estudiante.png');
+
+  // Diálogo de confirmación
+  if (await p.locator('#drawer-eliminar').count()) {
+    await p.locator('#drawer-eliminar').click();
+    await p.waitForTimeout(900);
+    await p.screenshot({ path: `${DESTINO}/modal-confirmar.png` });
+    console.log('capturado modal-confirmar.png');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(600);
+    await tarjeta.click();
+    await p.waitForTimeout(1200);
+  }
+
+  // Modal de cobro de constancia
+  if (await p.locator('#drawer-cobrar-constancia').count()) {
+    await p.locator('#drawer-cobrar-constancia').click();
+    await p.waitForTimeout(1200);
+    await p.screenshot({ path: `${DESTINO}/modal-constancia.png` });
+    console.log('capturado modal-constancia.png');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(600);
+    await tarjeta.click();
+    await p.waitForTimeout(1200);
+  }
+
+  // Menú de mensajes de la constancia
+  if (await p.locator('#drawer-copiar-constancia').count()) {
+    await p.locator('#drawer-copiar-constancia').click();
+    await p.waitForTimeout(1000);
+    await p.screenshot({ path: `${DESTINO}/menu-constancia.png` });
+    console.log('capturado menu-constancia.png');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(500);
+  }
+
   await p.keyboard.press('Escape');
   await p.waitForTimeout(600);
 }

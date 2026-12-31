@@ -4,7 +4,8 @@
 //   editar → eliminar
 import { chromium } from 'playwright';
 
-const APP = 'http://localhost:8080/?mock=1';
+const APP = `${process.env.APP_URL || 'http://localhost:8080'}/?mock=1`;
+const MOCK = process.env.MOCK_URL || 'http://localhost:8081';
 
 let ok = 0, fail = 0;
 const lineas = [];
@@ -24,14 +25,14 @@ const NOMBRE_UNICO = 'Estudiante Prueba Automática XYZ';
 try {
   // Limpia restos de una corrida anterior (por nombre).
   await page.goto(APP, { waitUntil: 'networkidle' });
-  await page.evaluate(async (nombre) => {
+  await page.evaluate(async ({ nombre, mock }) => {
     const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind3cHpteWtnd2F0aGp3a2NucmlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc5NTg2MDAsImV4cCI6MjEwMzUzNDYwMH0.FLEgfUFYpzmMLU6EzAZ2EDGx15Ay4lwkieCz5GyUNkM';
     const H = { apikey: KEY, Authorization: 'Bearer ' + KEY };
-    const r = await fetch('http://localhost:8081/rest/v1/cobranza_estudiantes?nombre=eq.' + encodeURIComponent(nombre), {
+    const r = await fetch(`${mock}/rest/v1/cobranza_estudiantes?nombre=eq.` + encodeURIComponent(nombre), {
       method: 'DELETE', headers: H, body: '{}',
     });
     return r.status;
-  }, NOMBRE_UNICO);
+  }, { nombre: NOMBRE_UNICO, mock: MOCK });
 
   await page.goto(APP, { waitUntil: 'networkidle' });
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });

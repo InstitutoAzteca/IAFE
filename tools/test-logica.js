@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 
 const b = await chromium.launch();
 const p = await (await b.newContext()).newPage();
-await p.goto('http://localhost:8080/?mock=1', { waitUntil: 'networkidle' });
+await p.goto(`${process.env.APP_URL || 'http://localhost:8080'}/?mock=1`, { waitUntil: 'networkidle' });
 
 let ok = 0, fail = 0;
 const lineas = [];

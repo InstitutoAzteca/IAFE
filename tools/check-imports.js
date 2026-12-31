@@ -6,6 +6,7 @@ import { dirname, join, resolve, relative } from 'node:path';
 import { chromium } from 'playwright';
 
 const RAIZ = resolve(process.argv[2] || '.');
+const APP = process.env.APP_URL || 'http://localhost:8080';
 
 function listarJs(dir, acc = []) {
   for (const e of readdirSync(dir)) {
@@ -20,7 +21,7 @@ function listarJs(dir, acc = []) {
 const b = await chromium.launch();
 const p = await (await b.newContext()).newPage();
 // Modo mock: evita depender de la BD real para resolver los módulos.
-await p.goto('http://localhost:8080/?mock=1', { waitUntil: 'domcontentloaded' });
+await p.goto(`${APP}/?mock=1`, { waitUntil: 'domcontentloaded' });
 
 const modulos = listarJs(join(RAIZ, 'js'));
 modulos.push(join(RAIZ, 'tools', 'seed.js'));

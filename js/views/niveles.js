@@ -5,7 +5,7 @@ import {
   state, toast, openModal, confirmModal, escapeHTML, ICON, colorNivel,
 } from '../app.js';
 import { formatoMXN } from '../utils/fechas.js';
-import { niveles as dbNiveles } from '../services/db.js';
+import { niveles as dbNiveles, mensajeUsuario } from '../services/db.js';
 
 export function renderNiveles(root) {
   const filas = state.niveles.map((n) => ({
@@ -104,7 +104,7 @@ export function renderNiveles(root) {
         await dbNiveles.remove(n.id);
         toast('Nivel eliminado', 'info');
       } catch (e) {
-        toast(e.message || 'No se pudo eliminar', 'error');
+        toast(mensajeUsuario(e, 'No se pudo eliminar el nivel'), 'error');
       }
     });
   });
@@ -225,7 +225,7 @@ function abrirFormularioNivel(nivelId = null) {
       }
       modal.close();
     } catch (e) {
-      err.textContent = e.message || 'No se pudo guardar.';
+      err.textContent = mensajeUsuario(e, 'No se pudo guardar el nivel.');
       err.hidden = false;
       btn.disabled = false;
       btn.textContent = editando ? 'Guardar cambios' : 'Crear nivel';

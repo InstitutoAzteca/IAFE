@@ -1,15 +1,20 @@
 // js/views/estudiantes.js
-// Módulo de estudiantes: grid, filtros, drawer de detalle, notas e historial.
+// Módulo de estudiantes: grid, filtros, drawer de detalle, notas, historial
+// y cobro de constancia de estudios.
 
 import {
   state, toast, openModal, openDrawer, confirmModal, escapeHTML, ICON,
-  montoDe, diaPagoDe, gradienteAvatar, iniciales, nivelDe, abrirMenuMensajes,
-  notasDe, contarNotas, pagosDe, urlWhatsApp, colorNivel,
+  montoDe, diaPagoDe, iniciales, nivelDe, abrirMenuMensajes,
+  abrirMenuMensajeConstancia, montoConstancia,
+  notasDe, contarNotas, pagosDe, constanciasDe, urlWhatsApp, colorNivel,
 } from '../app.js';
 import { formatoMXN, formatoFecha, fechaRelativa, etiquetaMesAnio } from '../utils/fechas.js';
-import { estadoRealEstudiante, etiquetaNivel, etiquetaNivelCorta, clasePunto, umbralesMora } from '../services/estado.js';
+import { estadoRealEstudiante, etiquetaNivel, etiquetaNivelCorta, umbralesMora } from '../services/estado.js';
 import { getAllPendientes } from '../services/pendientes.js';
-import { estudiantes as dbEstudiantes, notas as dbNotas } from '../services/db.js';
+import {
+  estudiantes as dbEstudiantes, notas as dbNotas,
+  constancias as dbConstancias, mensajeUsuario,
+} from '../services/db.js';
 import { openPaymentForm } from './pagos.js';
 
 // Filtros persistentes del módulo
@@ -156,9 +161,15 @@ export function renderEstudiantes(root) {
     });
   });
 
-  // Tarjetas → drawer
+  // Fichas → drawer (clic, Enter o Espacio)
   ref.querySelectorAll('[data-estudiante]').forEach((card) => {
     card.addEventListener('click', () => abrirDrawerEstudiante(card.dataset.estudiante));
+    card.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        abrirDrawerEstudiante(card.dataset.estudiante);
+      }
+    });
   });
 
   pintarChips(ref);
@@ -198,7 +209,7 @@ function aplicarFiltro(lista, filtro) {
       }
       return true;
     })
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX'));
 }
 
 function pintarChips(ref) {
@@ -232,40 +243,64 @@ function chip(texto, clave) {
 }
 
 // ============================================================================
-//  TARJETA
+//  FICHA DEL ESTUDIANTE
+//
+//  La ficha se lee como un expediente: un lomo de color a la izquierda que
+//  dice el estado de un vistazo, el monto como dato principal y una tira de
+//  datos al pie.
 // ============================================================================
 
 function tarjetaEstudiante(e) {
   const nivel = nivelDe(e);
   const estado = e._estado;
   const nNotas = contarNotas(e.id);
+  const constancias = constanciasDe(e.id);
+  const constancia = constancias[0] || null;
+
+  const meta = [
+    nivel?.nombre || 'Sin nivel',
+    e.matricula || null,
+  ].filter(Boolean).join(' · ');
 
   return `
-    <button type="button" class="estudiante-card" data-estudiante="${escapeHTML(e.id)}">
-      <div class="estudiante-head">
-        <span class="avatar size-md" style="${gradienteAvatar(e)}" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
-        <div class="min-w-0 flex-1">
-          <div class="estudiante-nombre">${escapeHTML(e.nombre)}</div>
-          <div class="estudiante-meta">${escapeHTML(nivel?.nombre || 'Sin nivel')}</div>
+    <article class="ficha" data-estudiante="${escapeHTML(e.id)}" role="button" tabindex="0"
+             aria-label="Ver ficha de ${escapeHTML(e.nombre)}">
+      <span class="ficha-spine" data-nivel="${escapeHTML(estado.nivel)}" aria-hidden="true"></span>
+      <div class="ficha-body">
+        <div class="ficha-head">
+          <span class="ficha-avatar" style="--nivel-color:${colorNivel(nivel)};" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
+          <div class="ficha-ident">
+            <div class="ficha-nombre">${escapeHTML(e.nombre)}</div>
+            <div class="ficha-meta">${escapeHTML(meta)}</div>
+          </div>
+          <div class="ficha-monto">
+            <span class="ficha-monto-label">Mensualidad</span>
+            <span class="ficha-monto-valor">${escapeHTML(formatoMXN(montoDe(e)))}</span>
+          </div>
         </div>
-        <span class="status" title="${escapeHTML(etiquetaNivel(estado.nivel))}">
-          <span class="status-dot ${clasePunto(estado.nivel)}"></span>
-          <span class="text-[11px] font-medium">${escapeHTML(etiquetaNivelCorta(estado.nivel, estado.dias))}</span>
-        </span>
-      </div>
 
-      <div class="estudiante-foot">
-        <div>
-          <div class="estudiante-dato-label">Día de pago</div>
-          <div class="estudiante-dato-valor">${diaPagoDe(e)}</div>
-        </div>
-        ${nNotas > 0 ? `<span class="notes-indicator">${ICON.edit} ${nNotas} nota${nNotas > 1 ? 's' : ''}</span>` : ''}
-        <div class="text-right">
-          <div class="estudiante-dato-label">Mensualidad</div>
-          <div class="estudiante-monto">${escapeHTML(formatoMXN(montoDe(e)))}</div>
+        <div class="ficha-tira">
+          <div class="ficha-dato">
+            <span class="ficha-dato-label">Día</span>
+            <span class="ficha-dato-valor">${diaPagoDe(e)}</span>
+          </div>
+          <div class="ficha-dato">
+            <span class="ficha-dato-label">Estado</span>
+            <span class="ficha-dato-valor" title="${escapeHTML(etiquetaNivel(estado.nivel))}">${escapeHTML(etiquetaNivelCorta(estado.nivel, estado.dias))}</span>
+          </div>
+          ${nNotas > 0 ? `
+            <div class="ficha-dato">
+              <span class="ficha-dato-label">Notas</span>
+              <span class="ficha-dato-valor">${nNotas}</span>
+            </div>` : ''}
+          ${constancia ? `
+            <div class="ficha-dato">
+              <span class="ficha-dato-label">Constancia</span>
+              <span class="ficha-dato-valor ${constancia.estado === 'pagado' ? 'is-pagada' : 'is-pendiente'}">${constancia.estado === 'pagado' ? 'Pagada' : 'Pendiente'}</span>
+            </div>` : ''}
         </div>
       </div>
-    </button>`;
+    </article>`;
 }
 
 // ============================================================================
@@ -284,36 +319,43 @@ export function abrirDrawerEstudiante(estudianteId) {
   const est = estadoRealEstudiante(e, state.pagos, new Date(), { umbrales: u, pagosPendientes: pendientes });
   const historial = pagosDe(e.id);
   const nNotas = contarNotas(e.id);
+  const constancias = constanciasDe(e.id);
 
   const drawer = openDrawer({
-    title: 'Detalles del estudiante',
+    title: 'Ficha del estudiante',
     body: `
-      <div class="flex items-start gap-3 mb-5">
-        <span class="avatar size-xl" style="${gradienteAvatar(e)}" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
-        <div class="min-w-0 flex-1">
-          <h3 class="font-bold text-base leading-tight">${escapeHTML(e.nombre)}</h3>
-          <p class="text-xs text-ink-400 mt-0.5">${escapeHTML(nivel?.nombre || 'Sin nivel')}</p>
-          <div class="mt-2">
-            <span class="status">
-              <span class="status-dot ${clasePunto(est.nivel)}"></span>
-              <span class="text-xs font-medium">${escapeHTML(etiquetaNivelCorta(est.nivel, est.dias))}</span>
-            </span>
-          </div>
+      <div class="perfil">
+        <span class="perfil-avatar" style="--nivel-color:${colorNivel(nivel)};" aria-hidden="true">${escapeHTML(iniciales(e.nombre))}</span>
+        <div class="perfil-ident">
+          <h3 class="perfil-nombre">${escapeHTML(e.nombre)}</h3>
+          <p class="perfil-meta">${escapeHTML([nivel?.nombre || 'Sin nivel', e.matricula].filter(Boolean).join(' · '))}</p>
+          <span class="sello" data-nivel="${escapeHTML(est.nivel)}">
+            ${ICON.sello}<span>${escapeHTML(etiquetaNivelCorta(est.nivel, est.dias))}</span>
+          </span>
         </div>
       </div>
 
-      <div class="mb-6">
-        ${detalleRow('Mensualidad', formatoMXN(montoDe(e)))}
-        ${detalleRow('Día de pago', String(diaPagoDe(e)))}
-        ${detalleRow('Nivel', nivel?.nombre || '—')}
-        ${e.matricula ? detalleRow('Matrícula', e.matricula) : ''}
-        ${detalleRow('Correo', e.email || '—')}
-        ${detalleRow('Teléfono', e.telefono || '—')}
-        ${e.exento ? detalleRow('Condición', 'Becado · exento de cobros') : ''}
+      <div class="perfil-bloque">
+        <h4 class="section-eyebrow">Datos del expediente</h4>
+        <div class="detail-list">
+          ${detalleRow('Mensualidad', formatoMXN(montoDe(e)))}
+          ${detalleRow('Día de pago', String(diaPagoDe(e)))}
+          ${detalleRow('Nivel', nivel?.nombre || '—')}
+          ${e.matricula ? detalleRow('Matrícula', e.matricula) : ''}
+          ${detalleRow('Correo', e.email || '—')}
+          ${detalleRow('Teléfono', e.telefono || '—')}
+          ${e.exento ? detalleRow('Condición', 'Becado · exento de cobros') : ''}
+        </div>
+      </div>
+
+      <!-- Constancia de estudios -->
+      <div class="perfil-bloque">
+        <h4 class="section-eyebrow">Constancia de estudios</h4>
+        ${bloqueConstancia(constancias)}
       </div>
 
       <!-- Notas -->
-      <div class="mb-6" id="notas-seccion">
+      <div class="perfil-bloque" id="notas-seccion">
         <div class="flex items-center justify-between gap-3 mb-3">
           <h4 class="section-eyebrow mb-0">Notas (${nNotas})</h4>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-agregar-nota">${ICON.plus} Agregar nota</button>
@@ -322,7 +364,7 @@ export function abrirDrawerEstudiante(estudianteId) {
       </div>
 
       <!-- Historial -->
-      <div>
+      <div class="perfil-bloque">
         <div class="flex items-center justify-between gap-3 mb-2">
           <h4 class="section-eyebrow mb-0">Historial de pagos</h4>
           <span class="text-xs text-ink-400">${historial.length}</span>
@@ -332,16 +374,26 @@ export function abrirDrawerEstudiante(estudianteId) {
           : `<div class="notes-list">${historial.slice(0, 12).map(filaPago).join('')}</div>`}
       </div>`,
     footer: `
-      <button type="button" class="btn btn-primary" id="drawer-registrar-pago">${ICON.cash} Registrar pago</button>
-      <button type="button" class="btn btn-secondary" id="drawer-copiar-mensaje">${ICON.chat} Copiar mensaje de pago</button>
-      <div class="flex gap-2">
-        <button type="button" class="btn btn-secondary flex-1" id="drawer-editar">${ICON.edit} Editar</button>
-        <button type="button" class="btn btn-secondary flex-1 text-danger" id="drawer-eliminar">${ICON.trash} Eliminar</button>
+      <button type="button" class="btn btn-primary w-full" id="drawer-registrar-pago">${ICON.cash} Registrar pago</button>
+      <div class="perfil-acciones">
+        <button type="button" class="btn btn-secondary flex-1" id="drawer-editar" title="Editar los datos del estudiante">${ICON.edit} Editar</button>
+        <button type="button" class="btn btn-secondary flex-1" id="drawer-copiar-mensaje" title="Copiar el mensaje de cobro de la mensualidad">${ICON.chat} Copiar mensaje</button>
+        <button type="button" class="btn btn-secondary flex-1 text-danger" id="drawer-eliminar" title="Eliminar al estudiante">${ICON.trash} Eliminar</button>
       </div>`,
   });
 
   const panel = drawer.panel;
   if (!panel) return;
+
+  // --- Constancia de estudios ---
+  panel.querySelector('#drawer-cobrar-constancia')?.addEventListener('click', () => {
+    drawer.close();
+    abrirFormularioConstancia(e);
+  });
+
+  panel.querySelector('#drawer-copiar-constancia')?.addEventListener('click', (ev) => {
+    abrirMenuMensajeConstancia(ev.currentTarget, e, { monto: montoConstancia() });
+  });
 
   // --- Notas ---
   const recargarNotas = () => {
@@ -377,7 +429,7 @@ export function abrirDrawerEstudiante(estudianteId) {
         recargarNotas();
         toast('Nota agregada', 'success');
       } catch (err) {
-        toast(err.message || 'No se pudo guardar la nota', 'error');
+        toast(mensajeUsuario(err, 'No se pudo guardar la nota'), 'error');
       }
     });
   });
@@ -397,7 +449,7 @@ export function abrirDrawerEstudiante(estudianteId) {
         recargarNotas();
         toast('Nota eliminada', 'info');
       } catch (err) {
-        toast(err.message || 'No se pudo eliminar', 'error');
+        toast(mensajeUsuario(err, 'No se pudo eliminar la nota'), 'error');
       }
     });
   });
@@ -420,7 +472,7 @@ export function abrirDrawerEstudiante(estudianteId) {
   panel.querySelector('#drawer-eliminar')?.addEventListener('click', async () => {
     const ok = await confirmModal({
       title: '¿Eliminar estudiante?',
-      message: `Se eliminará a ${e.nombre} junto con su historial de pagos y notas. Esta acción no se puede deshacer.`,
+      message: `Se eliminará a ${e.nombre} junto con su historial de pagos, constancias y notas. Esta acción no se puede deshacer.`,
       confirmText: 'Eliminar',
       danger: true,
     });
@@ -430,13 +482,63 @@ export function abrirDrawerEstudiante(estudianteId) {
       drawer.close();
       toast('Estudiante eliminado', 'info');
     } catch (err) {
-      toast(err.message || 'No se pudo eliminar', 'error');
+      toast(mensajeUsuario(err, 'No se pudo eliminar al estudiante'), 'error');
     }
   });
 
   // Teléfono → WhatsApp
   const tel = panel.querySelector('[data-tel]');
   if (tel) tel.href = urlWhatsApp(e.telefono);
+}
+
+/** Estado legible de un cargo de constancia. */
+function estadoConstancia(c) {
+  if (!c) return 'Sin cobrar';
+  return c.estado === 'pagado' ? 'Pagada' : 'Pendiente';
+}
+
+/** Bloque de constancia de estudios dentro del perfil. */
+function bloqueConstancia(constancias) {
+  const monto = montoConstancia();
+  const ultima = constancias[0] || null;
+
+  return `
+    <div class="constancia" id="constancia-bloque">
+      <div class="constancia-top">
+        <div>
+          <div class="constancia-titulo">Constancia de estudios</div>
+          <div class="constancia-precio">${escapeHTML(formatoMXN(monto))}</div>
+        </div>
+        <span class="constancia-estado ${ultima ? (ultima.estado === 'pagado' ? 'is-pagada' : 'is-pendiente') : ''}">
+          ${escapeHTML(estadoConstancia(ultima))}
+        </span>
+      </div>
+      <p class="constancia-nota">
+        Es un cargo aparte de la mensualidad: no cambia el adeudo del mes y se
+        puede cobrar las veces que se pida.
+      </p>
+      <div class="constancia-acciones">
+        <button type="button" class="btn btn-accent flex-1" id="drawer-cobrar-constancia" title="Registrar el cargo de la constancia">${ICON.documento} Cobrar constancia</button>
+        <button type="button" class="btn btn-secondary flex-1" id="drawer-copiar-constancia" title="Copiar el mensaje de cobro de la constancia">${ICON.chat} Copiar mensaje</button>
+      </div>
+      ${constancias.length ? `
+        <div class="constancia-historial">
+          ${constancias.slice(0, 6).map(filaConstancia).join('')}
+        </div>` : ''}
+    </div>`;
+}
+
+function filaConstancia(c) {
+  const pagado = c.estado === 'pagado';
+  return `
+    <div class="constancia-fila">
+      <span class="status-dot ${pagado ? 'dot-success' : 'dot-warning'}"></span>
+      <div class="min-w-0 flex-1">
+        <div class="text-xs font-semibold">${escapeHTML(formatoFecha(c.fecha_pago || c.created_at))}</div>
+        <div class="note-meta">${pagado ? 'Pagada' : 'Pendiente'}${c.referencia ? ` · Ref. ${escapeHTML(c.referencia)}` : ''}</div>
+      </div>
+      <div class="text-xs font-bold tabular">${escapeHTML(formatoMXN(c.monto))}</div>
+    </div>`;
 }
 
 function HTMLnotas(estudianteId) {
@@ -480,6 +582,112 @@ function detalleRow(label, value) {
 }
 
 // ============================================================================
+//  COBRO DE CONSTANCIA
+// ============================================================================
+
+/**
+ * Modal para registrar el cobro de una constancia de estudios.
+ *
+ * @param {Object} estudiante
+ */
+export function abrirFormularioConstancia(estudiante) {
+  const monto = montoConstancia();
+
+  const modal = openModal({
+    title: 'Cobrar constancia de estudios',
+    subtitle: estudiante?.nombre || '',
+    size: 'sm',
+    body: `
+      <form class="form-stack" id="form-constancia" novalidate>
+        <div class="constancia-precio-caja">
+          <span class="constancia-precio-grande">${escapeHTML(formatoMXN(monto))}</span>
+          <span class="constancia-precio-nota">Cargo de constancia de estudios</span>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="label" for="c-monto">Monto</label>
+            <div class="amount-field">
+              <span class="amount-prefix">$</span>
+              <input class="amount-input" type="number" id="c-monto" min="0" step="1" value="${monto}" required />
+            </div>
+          </div>
+          <div>
+            <label class="label" for="c-fecha">Fecha de pago</label>
+            <input class="input" type="date" id="c-fecha" />
+            <p class="form-hint">Si la dejas vacía queda pendiente.</p>
+          </div>
+          <div>
+            <label class="label" for="c-metodo">Método</label>
+            <select class="select" id="c-metodo">
+              <option value="transferencia">Transferencia</option>
+              <option value="efectivo">Efectivo</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="c-referencia">Referencia</label>
+            <input class="input" type="text" id="c-referencia" placeholder="Nº de operación" maxlength="60" />
+          </div>
+          <div class="form-grid-full">
+            <label class="label" for="c-notas">Notas</label>
+            <textarea class="textarea" id="c-notas" placeholder="Opcional" maxlength="500"></textarea>
+          </div>
+        </div>
+
+        <p id="c-error" class="form-error" hidden></p>
+      </form>`,
+    footer: `
+      <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+      <button type="button" class="btn btn-accent" id="btn-guardar-constancia">Registrar constancia</button>`,
+  });
+
+  const panel = modal.panel;
+  if (!panel) return;
+
+  const err = panel.querySelector('#c-error');
+
+  panel.querySelector('#btn-guardar-constancia')?.addEventListener('click', async () => {
+    err.hidden = true;
+
+    const valor = Number(panel.querySelector('#c-monto').value);
+    if (!Number.isFinite(valor) || valor < 0) {
+      err.textContent = 'El monto debe ser un número válido.';
+      err.hidden = false;
+      return;
+    }
+
+    const fechaPago = panel.querySelector('#c-fecha').value || null;
+
+    const payload = {
+      estudiante_id: estudiante.id,
+      monto: valor,
+      estado: fechaPago ? 'pagado' : 'pendiente',
+      fecha_pago: fechaPago,
+      metodo: panel.querySelector('#c-metodo').value || null,
+      referencia: panel.querySelector('#c-referencia').value.trim() || null,
+      notas: panel.querySelector('#c-notas').value.trim() || null,
+    };
+
+    const btn = panel.querySelector('#btn-guardar-constancia');
+    btn.disabled = true;
+    const textoOriginal = btn.textContent;
+    btn.innerHTML = '<span class="btn-spinner"></span> Guardando…';
+
+    try {
+      await dbConstancias.add(payload);
+      modal.close();
+      toast(fechaPago ? 'Constancia registrada y pagada' : 'Constancia registrada', 'success');
+    } catch (ex) {
+      err.textContent = mensajeUsuario(ex, 'No se pudo registrar la constancia.');
+      err.hidden = false;
+      btn.disabled = false;
+      btn.textContent = textoOriginal;
+    }
+  });
+}
+
+// ============================================================================
 //  FORMULARIO
 // ============================================================================
 
@@ -496,7 +704,6 @@ export function abrirFormularioEstudiante(estudianteId = null) {
     monto_override: e?.monto_override ?? null,
     dia_pago: e?.dia_pago ?? null,
     exento: e?.exento || false,
-    activo: e?.activo ?? true,
   };
 
   const modal = openModal({
@@ -590,16 +797,6 @@ export function abrirFormularioEstudiante(estudianteId = null) {
               <span>
                 <span class="switch-title">Becado / exento</span>
                 <span class="switch-sub">No genera cobros ni aparece en adeudos.</span>
-              </span>
-            </label>
-            <label class="switch-row">
-              <span class="switch">
-                <input type="checkbox" id="e-activo" ${datos.activo ? 'checked' : ''} />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-              </span>
-              <span>
-                <span class="switch-title">Estudiante activo</span>
-                <span class="switch-sub">Desactívalo si ya no asiste; no se le cobra.</span>
               </span>
             </label>
           </div>
@@ -709,7 +906,6 @@ export function abrirFormularioEstudiante(estudianteId = null) {
       monto_override: montoRaw === '' ? null : Number(montoRaw),
       dia_pago: diaRaw === '' ? null : Number(diaRaw),
       exento: panel.querySelector('#e-exento').checked,
-      activo: panel.querySelector('#e-activo').checked,
     };
 
     const btn = panel.querySelector('#btn-guardar-estudiante');
@@ -727,7 +923,7 @@ export function abrirFormularioEstudiante(estudianteId = null) {
       }
       modal.close();
     } catch (ex) {
-      err.textContent = ex.message || 'No se pudo guardar.';
+      err.textContent = mensajeUsuario(ex, 'No se pudo guardar el estudiante.');
       err.hidden = false;
       btn.disabled = false;
       btn.textContent = textoOriginal;

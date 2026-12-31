@@ -5,10 +5,10 @@
 //   url-base por defecto: http://localhost:8081   (backend mock)
 //
 // Verifica:
-//   - CRUD de las 5 tablas
+//   - CRUD de las 6 tablas
 //   - Restricción única de pagos (estudiante + año + mes)
 //   - Filtros PostgREST (eq, in, neq)
-//   - Borrado en cascada de pagos y notas
+//   - Borrado en cascada de pagos, constancias y notas
 //   - Cálculo de los KPIs del dashboard
 
 const BASE = process.argv[2] || 'http://localhost:8081';
@@ -37,6 +37,7 @@ const T = {
   niveles:     'cobranza_niveles',
   estudiantes: 'cobranza_estudiantes',
   pagos:       'cobranza_pagos',
+  constancias: 'cobranza_constancias',
   notas:       'cobranza_notas',
   config:      'cobranza_config',
 };
@@ -105,18 +106,18 @@ async function del(tabla, query) {
   // ---- ESTUDIANTES ----
   const e1 = await post('estudiantes', {
     nombre: 'Estudiante Uno', telefono: '5512345678', email: 'uno@test.mx',
-    nivel_id: nivel.id, monto_override: null, dia_pago: 15, exento: false, activo: true,
+    nivel_id: nivel.id, monto_override: null, dia_pago: 15, exento: false,
   });
   check('Crear estudiante', e1.status === 201, `status=${e1.status}`);
   const est = e1.data?.[0];
 
   const e2 = await post('estudiantes', {
-    nombre: 'Estudiante Dos', nivel_id: nivel.id, dia_pago: null, exento: false, activo: true,
+    nombre: 'Estudiante Dos', nivel_id: nivel.id, dia_pago: null, exento: false,
   });
   check('Crear segundo estudiante', e2.status === 201);
   const est2 = e2.data?.[0];
 
-  const e3 = await post('estudiantes', { nombre: 'Becado', nivel_id: nivel.id, exento: true, activo: true });
+  const e3 = await post('estudiantes', { nombre: 'Becado', nivel_id: nivel.id, exento: true });
   check('Crear estudiante exento', e3.status === 201);
   const est3 = e3.data?.[0];
 
@@ -176,6 +177,35 @@ async function del(tabla, query) {
   const verP = await get('pagos', `?id=eq.${p2.data[0].id}&select=estado,fecha_pago`);
   check('Pago quedó pagado', verP.data?.[0]?.estado === 'pagado', `estado=${verP.data?.[0]?.estado}`);
 
+  // ---- CONSTANCIAS DE ESTUDIOS ----
+  const c1 = await post('constancias', {
+    estudiante_id: est.id, monto: 250, estado: 'pendiente', fecha_pago: null,
+  });
+  check('Crear constancia de estudios', c1.status === 201, `status=${c1.status}`);
+
+  const c2 = await post('constancias', {
+    estudiante_id: est.id, monto: 250, estado: 'pagado',
+    fecha_pago: `${anio}-${String(mes).padStart(2, '0')}-05`, metodo: 'transferencia',
+  });
+  check('Crear segunda constancia del mismo estudiante', c2.status === 201);
+
+  const cMal = await post('constancias', { estudiante_id: est.id, monto: 250, estado: 'cancelado' });
+  check('Rechaza constancia con estado inválido (400)', cMal.status === 400, `status=${cMal.status}`);
+
+  const cHuerfano = await post('constancias', {
+    estudiante_id: '00000000-0000-0000-0000-000000000000', monto: 250, estado: 'pendiente',
+  });
+  check('Rechaza constancia de estudiante inexistente (400)', cHuerfano.status === 400, `status=${cHuerfano.status}`);
+
+  const listaC = await get('constancias', '?select=*');
+  check('Listar constancias', listaC.data?.length >= 2, `len=${listaC.data?.length}`);
+
+  const filtroC = await get('constancias', `?estudiante_id=eq.${est.id}&select=*`);
+  check('Filtrar constancias por estudiante', filtroC.data?.length === 2, `len=${filtroC.data?.length}`);
+
+  const updC = await patch('constancias', `?id=eq.${c1.data[0].id}`, { estado: 'pagado', fecha_pago: `${anio}-${String(mes).padStart(2, '0')}-10` });
+  check('Actualizar constancia (marcar pagada)', updC.status === 200);
+
   // ---- NOTAS ----
   const nota = await post('notas', { estudiante_id: est.id, texto: 'Nota de prueba E2E' });
   check('Crear nota', nota.status === 201);
@@ -203,6 +233,9 @@ async function del(tabla, query) {
 
   const notasRest = await get('notas', `?estudiante_id=eq.${est.id}&select=*`);
   check('Cascada: se borraron sus notas', notasRest.data?.length === 0, `len=${notasRest.data?.length}`);
+
+  const constanciasRest = await get('constancias', `?estudiante_id=eq.${est.id}&select=*`);
+  check('Cascada: se borraron sus constancias', constanciasRest.data?.length === 0, `len=${constanciasRest.data?.length}`);
 
   // ---- KPIs (misma lógica que dashboard.js) ----
   const todosEst = (await get('estudiantes', '?select=*')).data || [];

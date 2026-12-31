@@ -106,7 +106,6 @@ async function sembrarEstudiantes() {
       dia_pago: e.dia_pago,
       exento: e.exento,
       matricula: e.matricula,
-      activo: true,
     }).select().single();
     if (err) throw err;
     creados.push({ ...data, monto: nivel?.monto ?? 0 });
@@ -178,6 +177,36 @@ async function sembrarPagos(estudiantes) {
   console.log(`[seed] ${creados} pagos creados (${periodos.length} meses).`);
 }
 
+/** Crea constancias de estudios de ejemplo ($250 MXN). */
+async function sembrarConstancias(estudiantes) {
+  if ((await contar('constancias')) > 0) {
+    console.log('[seed] Las constancias ya tienen datos. Skip.');
+    return;
+  }
+  if (!estudiantes.length) return;
+
+  const hoy = new Date();
+  const anio = hoy.getFullYear();
+  const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+
+  let creados = 0;
+  for (let i = 0; i < estudiantes.length; i += 5) {
+    const pagado = i % 2 === 0;
+    const { error } = await tabla('constancias').insert({
+      estudiante_id: estudiantes[i].id,
+      monto: 250,
+      estado: pagado ? 'pagado' : 'pendiente',
+      fecha_pago: pagado ? `${anio}-${mes}-05` : null,
+      metodo: pagado ? 'transferencia' : null,
+      referencia: pagado ? `CONST${1000 + i}` : null,
+    });
+    if (error) throw error;
+    creados++;
+  }
+
+  console.log(`[seed] ${creados} constancias creadas.`);
+}
+
 /** Siembra todo. */
 export async function seedDemo() {
   console.log('[seed] Iniciando…');
@@ -185,6 +214,7 @@ export async function seedDemo() {
     await sembrarNiveles();
     const est = await sembrarEstudiantes();
     await sembrarPagos(est);
+    await sembrarConstancias(est);
     console.log('[seed] ✅ Listo. Recarga la página para ver los datos.');
   } catch (e) {
     console.error('[seed] Error:', e);
@@ -194,7 +224,7 @@ export async function seedDemo() {
 
 /** ⚠️ BORRA todas las tablas de cobranza. */
 export async function resetAll() {
-  for (const t of ['pagos', 'notas', 'estudiantes', 'niveles']) {
+  for (const t of ['constancias', 'pagos', 'notas', 'estudiantes', 'niveles']) {
     const { error } = await tabla(t).delete().neq('id', '00000000-0000-0000-0000-000000000000');
     if (error) console.warn(`[seed] No se pudo limpiar ${t}:`, error);
   }
